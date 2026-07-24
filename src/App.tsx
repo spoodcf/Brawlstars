@@ -28,6 +28,7 @@ interface BrawlerState {
   unlockedStarPowers?: string[];
   unlockedGears?: string[];
   hyperchargeUnlocked?: boolean;
+  prestigeLevel?: number;
 }
 
 interface Quest {
@@ -835,7 +836,8 @@ export default function App() {
         unlockedGadgets: [],
         unlockedStarPowers: [],
         unlockedGears: [],
-        hyperchargeUnlocked: false
+        hyperchargeUnlocked: false,
+        prestigeLevel: 0
       };
     });
     return initial;
@@ -853,7 +855,8 @@ export default function App() {
       unlockedGadgets: [],
       unlockedStarPowers: [],
       unlockedGears: [],
-      hyperchargeUnlocked: false
+      hyperchargeUnlocked: false,
+      prestigeLevel: 0
     };
     return { ...defaultState, ...(brawlerStates[id] || {}) };
   }, [brawlerStates]);
@@ -981,7 +984,7 @@ export default function App() {
           addToast("⚔️ Lobby Connected!", `Players in lobby: ${names}! Prepare to fight!`);
           ws.send(JSON.stringify({ type: 'game_ready' }));
         } else if (data.type === 'start_game') {
-          setActiveMap(data.mapName || 'Classic Showdown');
+          setActiveMap(data.mapName || 'Feast or Famine');
           setGameState('playing');
           setPlacement(10);
           setEarnedCoins(0);
@@ -1373,31 +1376,32 @@ export default function App() {
     }
   };
 
-  const handlePrestige = () => {
-    if (totalTrophies < 100 && prestigeLevel === 0) {
-      addToast("Need 100 Trophies!", "Reach 100 total trophies to unlock Prestige Mode.");
+  const showPrestigeInfo = () => {
+    playAudio('power_up');
+    addToast(
+      "⭐ PER-BRAWLER PRESTIGE SYSTEM",
+      "When a brawler reaches 1,000 trophies, it automatically prestiges (+1 ⭐)! Trophies reset to 0, and trophy gain is reduced ONLY when playing that brawler. Brawler levels and other brawlers are unaffected!"
+    );
+  };
+
+  const openBuffyShop = () => {
+    if (totalTrophies <= 1000) {
+      playAudio('shoot');
+      addToast(
+        "🔒 BUFFIES LOCKED",
+        `Reach > 1,000 Total Trophies across all brawlers to unlock Buffies! Current: ${totalTrophies} / 1,000 Trophies.`
+      );
       return;
     }
-    const newLevel = prestigeLevel + 1;
-    setPrestigeLevel(newLevel);
-    // Reset brawler trophies to 0
-    setBrawlerStates(prev => {
-      const next: Record<string, BrawlerState> = {};
-      Object.keys(prev).forEach(bId => {
-        next[bId] = {
-          ...prev[bId],
-          trophies: 0,
-        };
-      });
-      return next;
-    });
-    setTotalTrophies(0);
-    setShowPrestigeModal(false);
+    setShowBuffyShop(true);
     playAudio('power_up');
-    addToast(`⭐ PRESTIGE ${newLevel} UNLOCKED!`, `You earned Prestige Level ${newLevel}! Trophy difficulty increased.`);
   };
 
   const handlePullBuffy = () => {
+    if (totalTrophies <= 1000) {
+      addToast("🔒 BUFFIES LOCKED", "Reach > 1,000 Total Trophies to unlock Buffies!");
+      return;
+    }
     if (coins < 2000 || powerPoints < 2000) {
       addToast("Insufficient Resources!", "Requires 2,000 Coins and 2,000 Power Points to pull a Buffy!");
       return;
@@ -1513,6 +1517,10 @@ export default function App() {
 
   useEffect(() => {
     localStorage.setItem('brawl_brawler_states', JSON.stringify(brawlerStates));
+    const computedTotalTrophies = Object.values(brawlerStates).reduce((acc: number, b: BrawlerState) => acc + (b.trophies || 0), 0);
+    setTotalTrophies(computedTotalTrophies);
+    const computedTotalPrestige = Object.values(brawlerStates).reduce((acc: number, b: BrawlerState) => acc + (b.prestigeLevel || 0), 0);
+    setPrestigeLevel(computedTotalPrestige);
   }, [brawlerStates]);
 
   useEffect(() => {
@@ -2124,11 +2132,8 @@ export default function App() {
 
   // --- START GAME MATCH HANDLER ---
   const startMatch = () => {
-    let chosen = selectedMap;
-    if (selectedMap === 'Random Map') {
-      const pool = ['Classic Showdown', 'Feast or Famine', 'Cavern Churn', 'Double Trouble'];
-      chosen = pool[Math.floor(Math.random() * pool.length)];
-    }
+    const pool = ['Classic Showdown', 'Feast or Famine', 'Cavern Churn', 'Double Trouble'];
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
     setActiveMap(chosen);
     setGameState('playing');
     setPlacement(10);
@@ -2164,23 +2169,28 @@ export default function App() {
     else if (finalPlacement === 8) { rawCoins = 12; rawPP = 2; rawTrophies = -2; }
     else if (finalPlacement === 9) { rawCoins = 10; rawPP = 1; rawTrophies = -3; }
 
-    // --- APPLY PRESTIGE HARDCORE MULTIPLIERS ---
-    if (prestigeLevel > 0) {
-      if (rawTrophies > 0) {
-        const gainMult = Math.max(0.3, 1 - prestigeLevel * 0.15);
-        rawTrophies = Math.max(1, Math.floor(rawTrophies * gainMult));
-      } else if (rawTrophies < 0) {
-        const lossMult = 1 + prestigeLevel * 0.35;
-        rawTrophies = Math.min(-1, Math.floor(rawTrophies * lossMult));
-      }
+    // --- APPLY PER-BRAWLER PRESTIGE MULTIPLIER ---
+    const activeBState = brawlerStates[selectedBrawlerId] || getBrawlerState(selectedBrawlerId);
+    const activeBrawlerPrestige = activeBState.prestigeLevel || 0;
+
+    let finalTrophyChange = rawTrophies;
+    if (activeBrawlerPrestige > 0 && rawTrophies > 0) {
+      // ONLY while playing THAT brawler you get less trophies
+      const gainMult = Math.max(0.2, 1 - activeBrawlerPrestige * 0.2);
+      finalTrophyChange = Math.max(1, Math.floor(rawTrophies * gainMult));
     }
 
-    // Add final skills / points
+    setEarnedTrophies(finalTrophyChange);
+
+    // Add final currencies & points
     setCoins(prev => prev + rawCoins);
     setPowerPoints(prev => prev + rawPP);
-    setTotalTrophies(prev => Math.max(0, prev + rawTrophies));
+
+    let prestigedBrawlerName = '';
+    let prestigedNewLevel = 0;
+
     setBrawlerStates(prev => {
-      const activeState = prev[selectedBrawlerId];
+      const activeState = prev[selectedBrawlerId] || getBrawlerState(selectedBrawlerId);
       if (!activeState) return prev;
       const earnedMastery = (
         finalPlacement === 1 ? 45 :
@@ -2189,15 +2199,38 @@ export default function App() {
         finalPlacement === 4 ? 15 :
         finalPlacement === 5 ? 10 : 2
       );
+
+      let updatedTrophies = Math.max(0, activeState.trophies + finalTrophyChange);
+      let updatedPrestige = activeState.prestigeLevel || 0;
+
+      // AUTOMATIC PRESTIGE TRIGGER WHEN HIT 1,000 TROPHIES
+      if (updatedTrophies >= 1000) {
+        updatedTrophies = 0; // loses its trophy count
+        updatedPrestige += 1; // gets +1 prestige count
+        prestigedBrawlerName = BRAWLER_TEMPLATES[selectedBrawlerId]?.name || 'Brawler';
+        prestigedNewLevel = updatedPrestige;
+      }
+
       return {
         ...prev,
         [selectedBrawlerId]: {
           ...activeState,
-          trophies: Math.max(0, activeState.trophies + rawTrophies),
+          trophies: updatedTrophies,
+          prestigeLevel: updatedPrestige,
           masteryPoints: (activeState.masteryPoints || 0) + earnedMastery
         }
       };
     });
+
+    if (prestigedBrawlerName) {
+      setTimeout(() => {
+        playAudio('power_up');
+        addToast(
+          `⭐ ${prestigedBrawlerName.toUpperCase()} PRESTIGED!`,
+          `Reached 1,000 trophies! Granted Prestige ⭐P${prestigedNewLevel}! Trophy count reset to 0.`
+        );
+      }, 500);
+    }
 
     // --- UPDATE QUESTS PROGRESS ---
     let extraCoins = 0;
@@ -2652,10 +2685,15 @@ export default function App() {
               
               <div className="flex items-center gap-2 flex-wrap justify-center md:justify-start">
                 <span className="text-sm font-bold bg-amber-500 text-slate-900 px-2.5 py-0.5 rounded-lg">Power Lvl {activeBrawlerState.level}</span>
-                <span className="text-xs text-slate-400 font-semibold flex items-center gap-1 bg-slate-800 px-2.5 py-0.5 rounded-lg">
+                <span className="text-xs text-slate-300 font-bold flex items-center gap-1 bg-slate-800 px-2.5 py-0.5 rounded-lg border border-slate-700">
                   <Trophy className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />
-                  {activeBrawlerState.trophies} Cups
+                  {activeBrawlerState.trophies} / 1000 Trophies
                 </span>
+                {(activeBrawlerState.prestigeLevel || 0) > 0 && (
+                  <span className="bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 font-black text-xs px-2.5 py-0.5 rounded-lg shadow border border-amber-300">
+                    ⭐ P{activeBrawlerState.prestigeLevel}
+                  </span>
+                )}
                 {(() => {
                   const m = getMasteryInfo(activeBrawlerState.masteryPoints || 0);
                   return (
@@ -2788,21 +2826,20 @@ export default function App() {
 
                 {/* Buffy Slot */}
                 <button
-                  onClick={() => {
-                    setShowBuffyShop(true);
-                    playAudio('power_up');
-                  }}
-                  className="w-14 h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 border-2 border-amber-500/60 flex flex-col items-center justify-center relative shadow-lg group transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
-                  title="Buffy Theme Companion"
+                  onClick={openBuffyShop}
+                  className={`w-14 h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 border-2 ${
+                    totalTrophies > 1000 ? 'border-amber-500/60' : 'border-slate-700 opacity-80'
+                  } flex flex-col items-center justify-center relative shadow-lg group transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer`}
+                  title={totalTrophies > 1000 ? "Buffy Theme Companion" : "Locked! Requires > 1,000 Total Trophies"}
                 >
                   <span className="text-xl">
-                    {equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].icon : '✨'}
+                    {totalTrophies <= 1000 ? '🔒' : (equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].icon : '✨')}
                   </span>
                   <span className="text-[8px] font-black uppercase text-amber-400 mt-0.5 tracking-tighter">
-                    {equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].name.split(' ')[0] : 'BUFFY'}
+                    {totalTrophies <= 1000 ? 'LOCKED' : (equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].name.split(' ')[0] : 'BUFFY')}
                   </span>
-                  <div className="absolute -top-1.5 -right-1.5 bg-amber-500 text-slate-950 text-[8px] font-black px-1 py-0.5 rounded-md scale-0 group-hover:scale-100 transition-transform">
-                    SHOP
+                  <div className={`absolute -top-1.5 -right-1.5 ${totalTrophies > 1000 ? 'bg-amber-500 text-slate-950' : 'bg-rose-500 text-white'} text-[8px] font-black px-1 py-0.5 rounded-md scale-0 group-hover:scale-100 transition-transform`}>
+                    {totalTrophies > 1000 ? 'SHOP' : '🔒 >1K'}
                   </div>
                 </button>
               </div>
@@ -2815,17 +2852,26 @@ export default function App() {
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
                 id="buffy_shop_btn"
-                onClick={() => {
-                  setShowBuffyShop(true);
-                  playAudio('power_up');
-                }}
-                className="bg-gradient-to-r from-amber-600/30 to-purple-600/30 hover:from-amber-500/40 hover:to-purple-500/40 border-2 border-amber-500/50 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer relative"
+                onClick={openBuffyShop}
+                className={`${
+                  totalTrophies > 1000
+                    ? 'bg-gradient-to-r from-amber-600/30 to-purple-600/30 hover:from-amber-500/40 hover:to-purple-500/40 border-amber-500/50 text-white'
+                    : 'bg-slate-900/90 border-slate-700 text-slate-400 hover:text-slate-200'
+                } border-2 font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer relative`}
               >
-                <Sparkles className="w-5 h-5 text-amber-300 animate-spin" /> BUFFIES ({unlockedBuffies.length}/{ALL_BUFFIES.length})
-                {equippedBuffy && (
-                  <span className="absolute -top-2 -right-2 bg-amber-500 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full shadow border border-slate-900">
-                    EQUIPPED
-                  </span>
+                {totalTrophies > 1000 ? (
+                  <>
+                    <Sparkles className="w-5 h-5 text-amber-300 animate-spin" /> BUFFIES ({unlockedBuffies.length}/{ALL_BUFFIES.length})
+                    {equippedBuffy && (
+                      <span className="absolute -top-2 -right-2 bg-amber-500 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full shadow border border-slate-900">
+                        EQUIPPED
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <span className="text-base">🔒</span> BUFFIES (&gt;1,000 TROPHIES)
+                  </>
                 )}
               </button>
 
@@ -2907,28 +2953,6 @@ export default function App() {
                     ⚔️ TEAM DEATHMATCH
                   </button>
                 </div>
-              </div>
-
-              {/* Map Selector */}
-              <div className="flex flex-col gap-1.5 w-full sm:w-64 bg-slate-900/90 border-2 border-indigo-500/30 rounded-2xl p-3.5 shadow-lg backdrop-blur">
-                <span className="text-[10px] uppercase font-black tracking-widest text-indigo-400 flex items-center gap-1.5">
-                  🗺️ ARENA SELECTION
-                </span>
-                <select
-                  id="map_selector"
-                  value={selectedMap}
-                  onChange={(e) => {
-                    setSelectedMap(e.target.value);
-                    playAudio('shoot');
-                  }}
-                  className="bg-slate-950 text-white font-black text-xs sm:text-sm border border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer w-full py-2 px-2.5 rounded-xl"
-                >
-                  <option value="Random Map" className="bg-slate-900 text-white font-black">🎲 Random Map</option>
-                  <option value="Classic Showdown" className="bg-slate-900 text-white font-black">🏜️ Classic Showdown</option>
-                  <option value="Feast or Famine" className="bg-slate-900 text-white font-black">🌴 Feast or Famine</option>
-                  <option value="Cavern Churn" className="bg-slate-900 text-white font-black">⛰️ Cavern Churn</option>
-                  <option value="Double Trouble" className="bg-slate-900 text-white font-black">⚔️ Double Trouble</option>
-                </select>
               </div>
 
               {/* Giant BRAWL Play Button with Auto Matchmaking / Bot Fallback */}
@@ -3863,6 +3887,12 @@ export default function App() {
                         dangerouslySetInnerHTML={{ __html: getBrawlerSVG(id, state.selectedSkin || 'default') }}
                       />
                       
+                      {state.unlocked && (state.prestigeLevel || 0) > 0 && (
+                        <span className="absolute top-2 left-2 text-[9px] font-black bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 px-1.5 py-0.5 rounded-full border border-amber-300 shadow z-10">
+                          ⭐ P{state.prestigeLevel}
+                        </span>
+                      )}
+
                       {state.unlocked && (
                         <span className="absolute bottom-2 right-2 text-[10px] font-black bg-amber-500 text-slate-900 px-1.5 py-0.5 rounded">
                           Lvl {state.level}
@@ -3881,6 +3911,23 @@ export default function App() {
                         }`}></span>
                         {brawler.rarity}
                       </div>
+
+                      {state.unlocked && (
+                        <div className="my-1">
+                          <div className="flex justify-between items-center text-[10px] font-bold text-amber-400">
+                            <span>🏆 {state.trophies} / 1000</span>
+                            {(state.prestigeLevel || 0) > 0 && (
+                              <span className="text-amber-300 font-black">⭐ P{state.prestigeLevel}</span>
+                            )}
+                          </div>
+                          <div className="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-800 mt-0.5">
+                            <div
+                              className="h-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-300"
+                              style={{ width: `${Math.min(100, (state.trophies / 1000) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )}
 
                       {state.unlocked ? (
                         <button
@@ -4893,49 +4940,36 @@ export default function App() {
       )}
 
       {/* ========================================================= */}
-      {/* PRESTIGE CONFIRMATION MODAL */}
+      {/* PER-BRAWLER PRESTIGE INFO MODAL */}
       {/* ========================================================= */}
       {showPrestigeModal && (
         <div className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-gradient-to-b from-slate-900 via-rose-950 to-slate-950 border-2 border-amber-400/60 rounded-3xl max-w-lg w-full p-6 flex flex-col gap-6 shadow-[0_0_50px_rgba(244,63,94,0.3)]">
+          <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-950 border-2 border-amber-400/60 rounded-3xl max-w-lg w-full p-6 flex flex-col gap-6 shadow-[0_0_50px_rgba(244,63,94,0.3)]">
             <div className="flex items-center justify-between border-b border-slate-800 pb-4">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400 flex items-center justify-center text-amber-300 text-xl font-black">
                   ⭐
                 </div>
                 <div>
-                  <h3 className="text-xl font-black text-white uppercase">PRESTIGE SYSTEM</h3>
-                  <p className="text-xs font-bold text-amber-300">CURRENT LEVEL: P{prestigeLevel}</p>
+                  <h3 className="text-xl font-black text-white uppercase tracking-wide">PER-BRAWLER PRESTIGE</h3>
+                  <p className="text-xs font-bold text-amber-300">TOTAL ACCOUNT PRESTIGE: ⭐ P{prestigeLevel}</p>
                 </div>
               </div>
-              <button onClick={() => setShowPrestigeModal(false)} className="text-slate-400 hover:text-white">
+              <button onClick={() => setShowPrestigeModal(false)} className="text-slate-400 hover:text-white p-1 rounded-xl bg-slate-800">
                 <X className="w-6 h-6" />
               </button>
             </div>
 
             <div className="space-y-4">
-              <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl space-y-2">
-                <div className="flex justify-between text-xs font-bold">
-                  <span className="text-slate-400 uppercase">Trophies Required:</span>
-                  <span className="text-amber-400 font-black">{totalTrophies} / 100</span>
-                </div>
-                <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
-                  <div
-                    className="h-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-300"
-                    style={{ width: `${Math.min(100, (totalTrophies / 100) * 100)}%` }}
-                  />
-                </div>
-              </div>
-
-              <div className="bg-rose-950/40 border border-rose-500/40 p-4 rounded-2xl space-y-2">
-                <h4 className="text-xs font-black text-rose-300 uppercase flex items-center gap-1.5">
-                  <span>⚠️</span> PRESTIGE HARDCORE RULES:
+              <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl space-y-3">
+                <h4 className="text-xs font-black text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <span>🏆</span> AUTOMATIC PRESTIGE RULE:
                 </h4>
-                <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside font-medium">
-                  <li>Resets all brawler trophies to 0 upon prestiging.</li>
-                  <li>Advances your Prestige Rank to <strong className="text-amber-300">P{prestigeLevel + 1}</strong>!</li>
-                  <li><strong className="text-rose-400">HARDCORE MATCHES:</strong> You gain fewer trophies on victory and lose significantly more trophies on defeat!</li>
-                  <li>Keeps all unlocked brawlers, coins, power points, skins, and buffies!</li>
+                <ul className="text-xs text-slate-300 space-y-2.5 list-disc list-inside font-medium leading-relaxed">
+                  <li>Prestige triggers automatically whenever a single brawler reaches <strong className="text-amber-300">1,000 Trophies</strong>!</li>
+                  <li>That single brawler loses its trophy count (resets to <strong className="text-emerald-400">0</strong>) and gains <strong className="text-amber-300">+1 Prestige Rank (⭐)</strong>.</li>
+                  <li><strong className="text-rose-400">HARDCORE GAINS:</strong> Only while playing THAT specific brawler do you earn reduced trophies on victories.</li>
+                  <li><strong className="text-emerald-400">ISOLATED PROGRESS:</strong> Prestiging does NOT affect other brawlers and does NOT reset brawler levels, gadgets, or star powers!</li>
                 </ul>
               </div>
             </div>
@@ -4943,16 +4977,9 @@ export default function App() {
             <div className="flex items-center gap-3">
               <button
                 onClick={() => setShowPrestigeModal(false)}
-                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-black text-xs py-3.5 rounded-2xl uppercase transition-all cursor-pointer"
+                className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs py-3.5 rounded-2xl uppercase transition-all cursor-pointer shadow-lg"
               >
-                Cancel
-              </button>
-              <button
-                onClick={handlePrestige}
-                disabled={totalTrophies < 100 && prestigeLevel === 0}
-                className="flex-1 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-xs py-3.5 rounded-2xl border-b-4 border-rose-800 uppercase shadow-lg transition-all cursor-pointer"
-              >
-                PRESTIGE TO P{prestigeLevel + 1}
+                GOT IT, LET'S BRAWL!
               </button>
             </div>
           </div>

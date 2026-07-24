@@ -104,8 +104,7 @@ async function startServer() {
     const playersToMatch = matchmakingQueue.splice(0, 10);
     const roomId = `room_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const seed = Math.floor(Math.random() * 1000000);
-    const mapPool = ['Classic Showdown', 'Feast or Famine', 'Cavern Churn', 'Double Trouble'];
-    const selectedMap = mapPool[Math.floor(Math.random() * mapPool.length)];
+    const selectedMap = 'Feast or Famine';
 
     // Map them to RoomPlayer objects with roles 'p1', 'p2', ..., 'p10'
     const roomPlayers: RoomPlayer[] = playersToMatch.map((p, idx) => ({

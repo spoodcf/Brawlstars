@@ -55,7 +55,9 @@ export const BRAWLER_TEMPLATES: Record<string, BrawlerTemplate> = {
   otis: { id: 'otis', name: 'Otis', hp: 4400, damage: 460, speed: 3.9, attackRange: 210, reloadTime: 750, bulletSpeed: 15, type: 'ink', description: 'Fires ink drops! Super attaches starfish Cil onto enemies to completely silence their attacks!', rarity: 'Mythic' },
   lou: { id: 'lou', name: 'Lou', hp: 4000, damage: 440, speed: 3.9, attackRange: 230, reloadTime: 700, bulletSpeed: 16, type: 'ice', description: 'Fires snow cones that fill a freeze gauge! Super creates a slippery ice rink that freezes enemies!', rarity: 'Mythic' },
   meg: { id: 'meg', name: 'Meg', hp: 3200, damage: 380, speed: 4.3, attackRange: 200, reloadTime: 600, bulletSpeed: 16, type: 'mecha', description: 'Fires quick blaster shots! Super calls down a gigantic armored Mecha Suit with twin cannons!', rarity: 'Legendary' },
-  max: { id: 'max', name: 'Max', hp: 3800, damage: 340, speed: 4.5, attackRange: 220, reloadTime: 600, bulletSpeed: 17, type: 'speedster', description: 'Fires rapid 4-shot energy bursts! Super boosts movement speed for herself and nearby teammates!', rarity: 'Mythic' }
+  max: { id: 'max', name: 'Max', hp: 3800, damage: 340, speed: 4.5, attackRange: 220, reloadTime: 600, bulletSpeed: 17, type: 'speedster', description: 'Fires rapid 4-shot energy bursts! Super boosts movement speed for herself and nearby teammates!', rarity: 'Mythic' },
+  '8bit': { id: '8bit', name: '8-Bit', hp: 4800, damage: 360, speed: 3.1, attackRange: 230, reloadTime: 700, bulletSpeed: 16, type: 'laser', description: 'Fires long-range laser bursts. Heavy arcade turret power!', rarity: 'Super Rare' },
+  griff: { id: 'griff', name: 'Griff', hp: 4600, damage: 340, speed: 3.8, attackRange: 200, reloadTime: 750, bulletSpeed: 15, type: 'coins', description: 'Tosses coin bursts! Super throws razor-sharp banknotes that return!', rarity: 'Epic' }
 };
 
 export const SKIN_DATA: Record<string, BrawlerSkins> = {
@@ -298,103 +300,17 @@ import { BuffyTheme, BuffyInfo } from './types';
 
 export const BUFFY_THEMES: BuffyTheme[] = [
   {
-    id: 'forest',
-    name: 'Forest Theme',
-    icon: '🌲',
-    color: 'from-emerald-700 to-green-900',
-    description: 'Ancient woodland spirits that empower wild nature brawlers!',
-    brawlers: [
-      { id: 'bo', name: 'Bo' },
-      { id: 'nita', name: 'Nita' },
-      { id: 'leon', name: 'Leon' }
-    ],
-    buffies: [
-      {
-        id: 'buffy_bo',
-        name: 'Eagle Eye Bo',
-        themeId: 'forest',
-        themeName: 'Forest Theme',
-        themeIcon: '🌲',
-        brawlerId: 'bo',
-        brawlerName: 'Bo',
-        icon: '🦅',
-        rarity: 'Epic',
-        description: 'Grants keen eagle vision and explosive snare trap charge.',
-        gadgetBuffText: '+1 Extra Gadget Use & +20% Tripwire snare radius',
-        starPowerBuffText: '+15% Eagle Eye vision & Mine explosive range',
-        hyperchargeBuffText: '+15% Hypercharge charge speed & +2s duration',
-        hpBonusPercent: 5,
-        damageBonusPercent: 5,
-        speedBonusPercent: 3
-      },
-      {
-        id: 'buffy_nita',
-        name: 'Bear Buddy Nita',
-        themeId: 'forest',
-        themeName: 'Forest Theme',
-        themeIcon: '🌲',
-        brawlerId: 'nita',
-        brawlerName: 'Nita',
-        icon: '🐻',
-        rarity: 'Mythic',
-        description: 'Summons fierce forest bear spirits to protect and heal.',
-        gadgetBuffText: '+20% Bear Paws stun duration & shield strength',
-        starPowerBuffText: '+12% Bear With Me healing synergy',
-        hyperchargeBuffText: '+15% Hypercharge bear attack speed boost',
-        hpBonusPercent: 6,
-        damageBonusPercent: 4,
-        speedBonusPercent: 2
-      },
-      {
-        id: 'buffy_leon',
-        name: 'Chameleon Spirit Leon',
-        themeId: 'forest',
-        themeName: 'Forest Theme',
-        themeIcon: '🌲',
-        brawlerId: 'leon',
-        brawlerName: 'Leon',
-        icon: '🦎',
-        rarity: 'Legendary',
-        description: 'Cloaks attacks in shimmer foliage and stealth shadows.',
-        gadgetBuffText: '+1.5s Clone Projector & Lollipop Drop duration',
-        starPowerBuffText: '+10% Invisiheal HP regeneration',
-        hyperchargeBuffText: '+20% Hypercharge stealth movement speed',
-        hpBonusPercent: 4,
-        damageBonusPercent: 6,
-        speedBonusPercent: 5
-      }
-    ]
-  },
-  {
     id: 'desert',
     name: 'Desert Outlaw Theme',
     icon: '🌵',
     color: 'from-amber-600 to-yellow-900',
     description: 'Scorching desert outlaws with quick draws and needle bursts!',
     brawlers: [
-      { id: 'colt', name: 'Colt' },
       { id: 'shelly', name: 'Shelly' },
+      { id: 'colt', name: 'Colt' },
       { id: 'spike', name: 'Spike' }
     ],
     buffies: [
-      {
-        id: 'buffy_colt',
-        name: 'Gunslinger Colt',
-        themeId: 'desert',
-        themeName: 'Desert Outlaw Theme',
-        themeIcon: '🌵',
-        brawlerId: 'colt',
-        brawlerName: 'Colt',
-        icon: '🤠',
-        rarity: 'Epic',
-        description: 'Quick-draw revolver buffs for high velocity firefights.',
-        gadgetBuffText: '+15% Silver Bullet piercer & extra ammo speed',
-        starPowerBuffText: '+10% Slick Boots movement velocity',
-        hyperchargeBuffText: '+15% Hypercharge bullet storm width',
-        hpBonusPercent: 4,
-        damageBonusPercent: 6,
-        speedBonusPercent: 4
-      },
       {
         id: 'buffy_shelly',
         name: 'Buckshot Shelly',
@@ -412,6 +328,24 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         hpBonusPercent: 6,
         damageBonusPercent: 5,
         speedBonusPercent: 2
+      },
+      {
+        id: 'buffy_colt',
+        name: 'Gunslinger Colt',
+        themeId: 'desert',
+        themeName: 'Desert Outlaw Theme',
+        themeIcon: '🌵',
+        brawlerId: 'colt',
+        brawlerName: 'Colt',
+        icon: '🤠',
+        rarity: 'Epic',
+        description: 'Quick-draw revolver buffs for high velocity firefights.',
+        gadgetBuffText: '+15% Silver Bullet piercer & extra ammo speed',
+        starPowerBuffText: '+10% Slick Boots movement velocity',
+        hyperchargeBuffText: '+15% Hypercharge bullet storm width',
+        hpBonusPercent: 4,
+        damageBonusPercent: 6,
+        speedBonusPercent: 4
       },
       {
         id: 'buffy_spike',
@@ -434,6 +368,74 @@ export const BUFFY_THEMES: BuffyTheme[] = [
     ]
   },
   {
+    id: 'heavy',
+    name: 'Heavy Weights Theme',
+    icon: '⚙️',
+    color: 'from-orange-800 to-amber-950',
+    description: 'Armored brawlers, wrecking balls, and brute strength!',
+    brawlers: [
+      { id: 'bull', name: 'Bull' },
+      { id: 'frank', name: 'Frank' },
+      { id: 'bibi', name: 'Bibi' }
+    ],
+    buffies: [
+      {
+        id: 'buffy_bull',
+        name: 'Raging Bull',
+        themeId: 'heavy',
+        themeName: 'Heavy Weights Theme',
+        themeIcon: '⚙️',
+        brawlerId: 'bull',
+        brawlerName: 'Bull',
+        icon: '🐂',
+        rarity: 'Epic',
+        description: 'Unstoppable charging bull force and iron hide.',
+        gadgetBuffText: '+15% T-Bone Injector instant health recovery',
+        starPowerBuffText: '+12% Berserker reload speed threshold',
+        hyperchargeBuffText: '+15% Hypercharge Bulldozer shield reduction',
+        hpBonusPercent: 7,
+        damageBonusPercent: 5,
+        speedBonusPercent: 3
+      },
+      {
+        id: 'buffy_frank',
+        name: 'Sponge Giant Frank',
+        themeId: 'heavy',
+        themeName: 'Heavy Weights Theme',
+        themeIcon: '⚙️',
+        brawlerId: 'frank',
+        brawlerName: 'Frank',
+        icon: '🔨',
+        rarity: 'Epic',
+        description: 'Colossal hammer slams that shatter the earth.',
+        gadgetBuffText: '+1s Noise Cancel immunity duration',
+        starPowerBuffText: '+10% Power Grab bonus damage after kill',
+        hyperchargeBuffText: '+15% Hypercharge hammer shockwave radius',
+        hpBonusPercent: 8,
+        damageBonusPercent: 4,
+        speedBonusPercent: 2
+      },
+      {
+        id: 'buffy_bibi',
+        name: 'Home Run Bibi',
+        themeId: 'heavy',
+        themeName: 'Heavy Weights Theme',
+        themeIcon: '⚙️',
+        brawlerId: 'bibi',
+        brawlerName: 'Bibi',
+        icon: '⚾',
+        rarity: 'Mythic',
+        description: 'Knockback baseball bat swings and bubblegum bounce.',
+        gadgetBuffText: '+20% Vitamin Booster heal over time',
+        starPowerBuffText: '+10% Home Run speed boost',
+        hyperchargeBuffText: '+15% Hypercharge bubble split radius',
+        hpBonusPercent: 5,
+        damageBonusPercent: 6,
+        speedBonusPercent: 4
+      }
+    ]
+  },
+  {
     id: 'arcade',
     name: 'Arcade Retro Theme',
     icon: '🕹️',
@@ -442,7 +444,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
     brawlers: [
       { id: 'brock', name: 'Brock' },
       { id: 'rico', name: 'Rico' },
-      { id: 'stu', name: 'Stu' }
+      { id: '8bit', name: '8-Bit' }
     ],
     buffies: [
       {
@@ -482,42 +484,179 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         speedBonusPercent: 4
       },
       {
-        id: 'buffy_stu',
-        name: 'Nitro Racer Stu',
+        id: 'buffy_8bit',
+        name: 'Arcade Blaster 8-Bit',
         themeId: 'arcade',
         themeName: 'Arcade Retro Theme',
         themeIcon: '🕹️',
-        brawlerId: 'stu',
-        brawlerName: 'Stu',
-        icon: '🏎️',
+        brawlerId: '8bit',
+        brawlerName: '8-Bit',
+        icon: '👾',
         rarity: 'Legendary',
-        description: 'High octane stunt nitro boosts that burn the tracks.',
-        gadgetBuffText: '+20% Breakthrough wall dash power',
-        starPowerBuffText: '+10% Zero Drag dash range extension',
-        hyperchargeBuffText: '+15% Hypercharge Nitro trail fire damage',
+        description: 'High score laser beams and damage booster aura power.',
+        gadgetBuffText: '+1 Extra Cheat Cartridge teleport charge',
+        starPowerBuffText: '+15% Damage Booster aura area & damage bonus',
+        hyperchargeBuffText: '+20% Hypercharge arcade laser speed',
+        hpBonusPercent: 6,
+        damageBonusPercent: 7,
+        speedBonusPercent: 2
+      }
+    ]
+  },
+  {
+    id: 'speed_mecha',
+    name: 'Speed & Mecha Theme',
+    icon: '⚡',
+    color: 'from-red-600 to-yellow-600',
+    description: 'High-speed speedsters and giant mecha armor suits!',
+    brawlers: [
+      { id: 'max', name: 'Max' },
+      { id: 'surge', name: 'Surge' },
+      { id: 'meg', name: 'Meg' }
+    ],
+    buffies: [
+      {
+        id: 'buffy_max',
+        name: 'Energy Drink Max',
+        themeId: 'speed_mecha',
+        themeName: 'Speed & Mecha Theme',
+        themeIcon: '⚡',
+        brawlerId: 'max',
+        brawlerName: 'Max',
+        icon: '🥤',
+        rarity: 'Mythic',
+        description: 'Overclocked energy drink bursts for hyper velocity.',
+        gadgetBuffText: '+1s Phase Shifter invulnerability shield',
+        starPowerBuffText: '+10% Run n Gun reload speed while moving',
+        hyperchargeBuffText: '+15% Hypercharge team speed aura duration',
         hpBonusPercent: 4,
         damageBonusPercent: 5,
+        speedBonusPercent: 7
+      },
+      {
+        id: 'buffy_surge',
+        name: 'Juiced Surge',
+        themeId: 'speed_mecha',
+        themeName: 'Speed & Mecha Theme',
+        themeIcon: '⚡',
+        brawlerId: 'surge',
+        brawlerName: 'Surge',
+        icon: '🧃',
+        rarity: 'Legendary',
+        description: 'Evolves juice stage stats with explosive splitting shots.',
+        gadgetBuffText: '+1 Stage boost from Power Surge gadget',
+        starPowerBuffText: '+12% To The Max split shot range',
+        hyperchargeBuffText: '+15% Hypercharge level-5 upgrade leap',
+        hpBonusPercent: 5,
+        damageBonusPercent: 7,
+        speedBonusPercent: 4
+      },
+      {
+        id: 'buffy_meg',
+        name: 'Mecha Pilot Meg',
+        themeId: 'speed_mecha',
+        themeName: 'Speed & Mecha Theme',
+        themeIcon: '⚡',
+        brawlerId: 'meg',
+        brawlerName: 'Meg',
+        icon: '🤖',
+        rarity: 'Legendary',
+        description: 'Reinforced mecha plating and dual cannon fire.',
+        gadgetBuffText: '+20% Jolting Volts mecha repair rate',
+        starPowerBuffText: '+15% Force Field damage reduction shield',
+        hyperchargeBuffText: '+15% Hypercharge mecha swipe range',
+        hpBonusPercent: 7,
+        damageBonusPercent: 5,
+        speedBonusPercent: 3
+      }
+    ]
+  },
+  {
+    id: 'shadow_assassin',
+    name: 'Shadow Assassin Theme',
+    icon: '🗡️',
+    color: 'from-slate-800 to-indigo-950',
+    description: 'Stealthy cloak strikes, scarves, and lethal poison daggers!',
+    brawlers: [
+      { id: 'edgar', name: 'Edgar' },
+      { id: 'leon', name: 'Leon' },
+      { id: 'crow', name: 'Crow' }
+    ],
+    buffies: [
+      {
+        id: 'buffy_edgar',
+        name: 'Scarf Striker Edgar',
+        themeId: 'shadow_assassin',
+        themeName: 'Shadow Assassin Theme',
+        themeIcon: '🗡️',
+        brawlerId: 'edgar',
+        brawlerName: 'Edgar',
+        icon: '🧣',
+        rarity: 'Epic',
+        description: 'Vampiric scarf strikes and auto-charging vault leaps.',
+        gadgetBuffText: '+25% Let\'s Fly Super charge rate boost',
+        starPowerBuffText: '+12% Hard Landing land explosion damage',
+        hyperchargeBuffText: '+15% Hypercharge attack lifesteal percentage',
+        hpBonusPercent: 4,
+        damageBonusPercent: 7,
+        speedBonusPercent: 5
+      },
+      {
+        id: 'buffy_leon',
+        name: 'Invisi-Chameleon Leon',
+        themeId: 'shadow_assassin',
+        themeName: 'Shadow Assassin Theme',
+        themeIcon: '🗡️',
+        brawlerId: 'leon',
+        brawlerName: 'Leon',
+        icon: '🦎',
+        rarity: 'Legendary',
+        description: 'Cloaks attacks in shimmer foliage and stealth shadows.',
+        gadgetBuffText: '+1.5s Clone Projector & Lollipop Drop duration',
+        starPowerBuffText: '+10% Invisiheal HP regeneration',
+        hyperchargeBuffText: '+20% Hypercharge stealth movement speed',
+        hpBonusPercent: 4,
+        damageBonusPercent: 6,
+        speedBonusPercent: 5
+      },
+      {
+        id: 'buffy_crow',
+        name: 'Poison Feather Crow',
+        themeId: 'shadow_assassin',
+        themeName: 'Shadow Assassin Theme',
+        themeIcon: '🗡️',
+        brawlerId: 'crow',
+        brawlerName: 'Crow',
+        icon: '🦅',
+        rarity: 'Legendary',
+        description: 'Toxic dagger poison that cuts healing completely.',
+        gadgetBuffText: '+1s Defense Toxin shield & slow duration',
+        starPowerBuffText: '+10% Extra Toxic enemy damage reduction',
+        hyperchargeBuffText: '+15% Hypercharge ring dagger spread',
+        hpBonusPercent: 3,
+        damageBonusPercent: 7,
         speedBonusPercent: 6
       }
     ]
   },
   {
-    id: 'graveyard',
-    name: 'Graveyard Undead Theme',
+    id: 'graveyard_mystic',
+    name: 'Graveyard & Mystics Theme',
     icon: '💀',
-    color: 'from-slate-800 to-purple-950',
-    description: 'Spooky soul harvest and eerie graveyard hauntings!',
+    color: 'from-purple-900 to-slate-950',
+    description: 'Spooky soul harvest, toxic sprays, and sniper umbrellas!',
     brawlers: [
       { id: 'mortis', name: 'Mortis' },
       { id: 'frank', name: 'Frank' },
-      { id: 'emz', name: 'Emz' }
+      { id: 'emz', name: 'Emz' },
+      { id: 'piper', name: 'Piper' }
     ],
     buffies: [
       {
         id: 'buffy_mortis',
         name: 'Soul Harvester Mortis',
-        themeId: 'graveyard',
-        themeName: 'Graveyard Undead Theme',
+        themeId: 'graveyard_mystic',
+        themeName: 'Graveyard & Mystics Theme',
         themeIcon: '💀',
         brawlerId: 'mortis',
         brawlerName: 'Mortis',
@@ -532,28 +671,10 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         speedBonusPercent: 5
       },
       {
-        id: 'buffy_frank',
-        name: 'Sponge Giant Frank',
-        themeId: 'graveyard',
-        themeName: 'Graveyard Undead Theme',
-        themeIcon: '💀',
-        brawlerId: 'frank',
-        brawlerName: 'Frank',
-        icon: '🔨',
-        rarity: 'Epic',
-        description: 'Colossal hammer slams that shatter the earth.',
-        gadgetBuffText: '+1s Noise Cancel immunity duration',
-        starPowerBuffText: '+10% Power Grab bonus damage after kill',
-        hyperchargeBuffText: '+15% Hypercharge hammer shockwave radius',
-        hpBonusPercent: 8,
-        damageBonusPercent: 4,
-        speedBonusPercent: 2
-      },
-      {
         id: 'buffy_emz',
-        name: 'Hairspray Emz',
-        themeId: 'graveyard',
-        themeName: 'Graveyard Undead Theme',
+        name: 'Toxic Spray Emz',
+        themeId: 'graveyard_mystic',
+        themeName: 'Graveyard & Mystics Theme',
         themeIcon: '💀',
         brawlerId: 'emz',
         brawlerName: 'Emz',
@@ -566,131 +687,13 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         hpBonusPercent: 5,
         damageBonusPercent: 6,
         speedBonusPercent: 3
-      }
-    ]
-  },
-  {
-    id: 'heavy',
-    name: 'Heavy Junkyard Theme',
-    icon: '⚙️',
-    color: 'from-orange-800 to-amber-950',
-    description: 'Armored brawlers, wrecking balls, and brute strength!',
-    brawlers: [
-      { id: 'bull', name: 'Bull' },
-      { id: 'el_primo', name: 'El Primo' },
-      { id: 'darryl', name: 'Darryl' }
-    ],
-    buffies: [
-      {
-        id: 'buffy_bull',
-        name: 'Raging Bull',
-        themeId: 'heavy',
-        themeName: 'Heavy Junkyard Theme',
-        themeIcon: '⚙️',
-        brawlerId: 'bull',
-        brawlerName: 'Bull',
-        icon: '🐂',
-        rarity: 'Epic',
-        description: 'Unstoppable charging bull force and iron hide.',
-        gadgetBuffText: '+15% T-Bone Injector instant health recovery',
-        starPowerBuffText: '+12% Berserker reload speed threshold',
-        hyperchargeBuffText: '+15% Hypercharge Bulldozer shield reduction',
-        hpBonusPercent: 7,
-        damageBonusPercent: 5,
-        speedBonusPercent: 3
-      },
-      {
-        id: 'buffy_el_primo',
-        name: 'Luchador El Primo',
-        themeId: 'heavy',
-        themeName: 'Heavy Junkyard Theme',
-        themeIcon: '⚙️',
-        brawlerId: 'el_primo',
-        brawlerName: 'El Primo',
-        icon: '🥊',
-        rarity: 'Epic',
-        description: 'Fiery meteor leaps and luchador suplex throws.',
-        gadgetBuffText: '+15% Suplex Supplement throw distance',
-        starPowerBuffText: '+12% El Fuego burn damage duration',
-        hyperchargeBuffText: '+15% Hypercharge Meteor leap radius',
-        hpBonusPercent: 7,
-        damageBonusPercent: 5,
-        speedBonusPercent: 3
-      },
-      {
-        id: 'buffy_darryl',
-        name: 'Rolling Darryl',
-        themeId: 'heavy',
-        themeName: 'Heavy Junkyard Theme',
-        themeIcon: '⚙️',
-        brawlerId: 'darryl',
-        brawlerName: 'Darryl',
-        icon: '🛢️',
-        rarity: 'Mythic',
-        description: 'Steel barrel rolling armor and rapid shotguns.',
-        gadgetBuffText: '+15% Recoil Rotator Super charge gain',
-        starPowerBuffText: '+10% Steel Hoops damage reduction shield',
-        hyperchargeBuffText: '+15% Hypercharge barrel roll distance',
-        hpBonusPercent: 6,
-        damageBonusPercent: 5,
-        speedBonusPercent: 4
-      }
-    ]
-  },
-  {
-    id: 'mystic',
-    name: 'Mystic Cosmic Theme',
-    icon: '✨',
-    color: 'from-blue-800 to-indigo-950',
-    description: 'Enchanted magic lamps, star portals, and sniper precision!',
-    brawlers: [
-      { id: 'tara', name: 'Tara' },
-      { id: 'gene', name: 'Gene' },
-      { id: 'piper', name: 'Piper' }
-    ],
-    buffies: [
-      {
-        id: 'buffy_tara',
-        name: 'Shadow Sorceress Tara',
-        themeId: 'mystic',
-        themeName: 'Mystic Cosmic Theme',
-        themeIcon: '✨',
-        brawlerId: 'tara',
-        brawlerName: 'Tara',
-        icon: '🔮',
-        rarity: 'Mythic',
-        description: 'Gravitational black hole wells and shadow clones.',
-        gadgetBuffText: '+2s Psychic Crystal bush reveal duration',
-        starPowerBuffText: '+15% Black Portal shadow clone HP & damage',
-        hyperchargeBuffText: '+15% Hypercharge Gravity pull radius',
-        hpBonusPercent: 5,
-        damageBonusPercent: 6,
-        speedBonusPercent: 3
-      },
-      {
-        id: 'buffy_gene',
-        name: 'Magic Lamp Gene',
-        themeId: 'mystic',
-        themeName: 'Mystic Cosmic Theme',
-        themeIcon: '✨',
-        brawlerId: 'gene',
-        brawlerName: 'Gene',
-        icon: '🧞',
-        rarity: 'Mythic',
-        description: 'Mystic healing mist pulses and magic hand grabs.',
-        gadgetBuffText: '+15% Lamp Blowback knockback heal value',
-        starPowerBuffText: '+12% Magic Puffs aura healing per second',
-        hyperchargeBuffText: '+15% Hypercharge Magic Hand pull speed',
-        hpBonusPercent: 6,
-        damageBonusPercent: 4,
-        speedBonusPercent: 3
       },
       {
         id: 'buffy_piper',
         name: 'Sugar Sniper Piper',
-        themeId: 'mystic',
-        themeName: 'Mystic Cosmic Theme',
-        themeIcon: '✨',
+        themeId: 'graveyard_mystic',
+        themeName: 'Graveyard & Mystics Theme',
+        themeIcon: '💀',
         brawlerId: 'piper',
         brawlerName: 'Piper',
         icon: '☂️',
@@ -701,6 +704,74 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         hyperchargeBuffText: '+15% Hypercharge grenade jump speed',
         hpBonusPercent: 3,
         damageBonusPercent: 8,
+        speedBonusPercent: 3
+      }
+    ]
+  },
+  {
+    id: 'gift_shop',
+    name: 'Gift Shop & Companions Theme',
+    icon: '🎁',
+    color: 'from-pink-700 to-rose-950',
+    description: 'Scrapbooks, loyal bear spirits, and money registers!',
+    brawlers: [
+      { id: 'colette', name: 'Colette' },
+      { id: 'nita', name: 'Nita' },
+      { id: 'griff', name: 'Griff' }
+    ],
+    buffies: [
+      {
+        id: 'buffy_colette',
+        name: 'Collector Colette',
+        themeId: 'gift_shop',
+        themeName: 'Gift Shop & Companions Theme',
+        themeIcon: '🎁',
+        brawlerId: 'colette',
+        brawlerName: 'Colette',
+        icon: '📕',
+        rarity: 'Epic',
+        description: 'Percentage scrapbooking damage and double dash attacks.',
+        gadgetBuffText: '+15% Na-Ah! extra damage on next hit',
+        starPowerBuffText: '+12% Push-It dash push distance',
+        hyperchargeBuffText: '+15% Hypercharge spirit clone damage',
+        hpBonusPercent: 5,
+        damageBonusPercent: 6,
+        speedBonusPercent: 3
+      },
+      {
+        id: 'buffy_nita',
+        name: 'Bear Buddy Nita',
+        themeId: 'gift_shop',
+        themeName: 'Gift Shop & Companions Theme',
+        themeIcon: '🎁',
+        brawlerId: 'nita',
+        brawlerName: 'Nita',
+        icon: '🐻',
+        rarity: 'Mythic',
+        description: 'Summons fierce forest bear spirits to protect and heal.',
+        gadgetBuffText: '+20% Bear Paws stun duration & shield strength',
+        starPowerBuffText: '+12% Bear With Me healing synergy',
+        hyperchargeBuffText: '+15% Hypercharge bear attack speed boost',
+        hpBonusPercent: 6,
+        damageBonusPercent: 4,
+        speedBonusPercent: 2
+      },
+      {
+        id: 'buffy_griff',
+        name: 'Cash Register Griff',
+        themeId: 'gift_shop',
+        themeName: 'Gift Shop & Companions Theme',
+        themeIcon: '🎁',
+        brawlerId: 'griff',
+        brawlerName: 'Griff',
+        icon: '💸',
+        rarity: 'Epic',
+        description: 'Heavy coin tosses and return-ticket banknote razors.',
+        gadgetBuffText: '+20% Piggy Bank explosion radius',
+        starPowerBuffText: '+10% Keep the Change reload speed boost',
+        hyperchargeBuffText: '+15% Hypercharge banknote razor return speed',
+        hpBonusPercent: 5,
+        damageBonusPercent: 6,
         speedBonusPercent: 3
       }
     ]
