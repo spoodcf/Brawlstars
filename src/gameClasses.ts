@@ -1,5 +1,57 @@
-import { BrawlerTemplate, SkinInfo } from './types';
+import { BrawlerTemplate, SkinInfo, BuffyInfo } from './types';
 import { BRAWLER_TEMPLATES, SKIN_DATA } from './brawlerTemplates';
+import { getBrawlerSVG } from './brawlerSvg';
+
+const brawlerImageCache: Record<string, HTMLImageElement> = {};
+
+export function getDirectionFromAngle(angle: number): 'down' | 'up' | 'left' | 'right' {
+  let a = angle % (Math.PI * 2);
+  if (a > Math.PI) a -= Math.PI * 2;
+  if (a < -Math.PI) a += Math.PI * 2;
+
+  if (a >= -Math.PI * 0.75 && a < -Math.PI * 0.25) return 'up';
+  if (a >= -Math.PI * 0.25 && a < Math.PI * 0.25) return 'right';
+  if (a >= Math.PI * 0.25 && a < Math.PI * 0.75) return 'down';
+  return 'left';
+}
+
+export function getBrawlerImage(id: string, skinId: string = 'default', dir: 'down' | 'up' | 'left' | 'right' = 'down'): HTMLImageElement {
+  const key = `${id}_${skinId}_${dir}`;
+  if (brawlerImageCache[key]) {
+    return brawlerImageCache[key];
+  }
+  let svgMarkup = getBrawlerSVG(id, skinId, dir);
+  if (!svgMarkup.includes('xmlns=')) {
+    svgMarkup = svgMarkup.replace('<svg ', '<svg xmlns="http://www.w3.org/2000/svg" ');
+  }
+  if (!svgMarkup.includes('width=')) {
+    svgMarkup = svgMarkup.replace('<svg ', '<svg width="60" height="60" ');
+  }
+  const img = new Image();
+  img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
+  brawlerImageCache[key] = img;
+  return img;
+}
+
+if (typeof window !== 'undefined') {
+  setTimeout(() => {
+    try {
+      Object.keys(BRAWLER_TEMPLATES).forEach(id => {
+        ['down', 'up', 'left', 'right'].forEach(dir => {
+          getBrawlerImage(id, 'default', dir as any);
+        });
+        const skins = SKIN_DATA[id] || {};
+        Object.keys(skins).forEach(skinId => {
+          ['down', 'up', 'left', 'right'].forEach(dir => {
+            getBrawlerImage(id, skinId, dir as any);
+          });
+        });
+      });
+    } catch (e) {
+      // Ignore preloader errors
+    }
+  }, 0);
+}
 
 export class SeededRandom {
   private seed: number;
@@ -1489,12 +1541,26 @@ export class Character {
     this.personality = 'aggro'; this.skillTier = 'average'; this.isSpider = false;
   }
 
-  applyLoadout() {
+  applyLoadout(buffy?: BuffyInfo | null) {
+    if (buffy) {
+      (this as any).equippedBuffy = buffy;
+      if (buffy.hpBonusPercent) {
+        this.maxHp = Math.floor(this.maxHp * (1 + buffy.hpBonusPercent / 100));
+        this.hp = this.maxHp;
+      }
+      if (buffy.damageBonusPercent) {
+        this.damage = Math.floor(this.damage * (1 + buffy.damageBonusPercent / 100));
+      }
+      if (buffy.speedBonusPercent) {
+        this.speed *= (1 + buffy.speedBonusPercent / 100);
+      }
+      this.gadgetUses += 1;
+    }
     if (this.selectedGears && this.selectedGears.includes('shield')) {
       this.shieldGearHp = 900;
     }
     if (this.selectedGears && this.selectedGears.includes('gadget_charge')) {
-      this.gadgetUses = 4;
+      this.gadgetUses = Math.max(this.gadgetUses, 4);
     }
     if (this.selectedStarPower === 'slick_boots') {
       this.speed *= 1.12;
@@ -1686,7 +1752,24 @@ export class Character {
                 this.id === 'crow' ? 'defense_booster' : 
                 this.id === 'gale' ? 'spring_ejector' : 
                 this.id === 'mico' ? 'monkey_fury' : 
-                this.id === 'charlie' ? 'spiders_swarm' : '');
+                this.id === 'charlie' ? 'spiders_swarm' : 
+                this.id === 'stu' ? 'nitro_boost' :
+                this.id === 'colette' ? 'na_ah' :
+                this.id === 'buzz' ? 'reserve_buoy' :
+                this.id === 'chester' ? 'spicy_dice' :
+                this.id === 'cordelius' ? 'replanting' :
+                this.id === 'mandy' ? 'caramelize' :
+                this.id === 'draco' ? 'upper_cut' :
+                this.id === 'pearl' ? 'overcooked' :
+                this.id === 'clancy' ? 'snappy_snack' :
+                this.id === 'berry' ? 'healthy_topping' :
+                this.id === 'melodie' ? 'interlude' :
+                this.id === 'moe' ? 'rat_race' :
+                this.id === 'willow' ? 'spellbound' :
+                this.id === 'otis' ? 'dormant_star' :
+                this.id === 'lou' ? 'ice_block' :
+                this.id === 'meg' ? 'toolbox' :
+                this.id === 'max' ? 'phase_shifter' : '');
 
     if (gId === 'fast_forward') {
       let dashDist = 150;
@@ -1883,6 +1966,121 @@ export class Character {
     else if (gId === 'satchel_charge') {
       this.satchelChargeActive = true;
       world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🎒 Satchel Charge!", '#facc15', 16));
+    }
+    else if (gId === 'nitro_boost') {
+      this.speedBoostTimer = 4000;
+      this.chargeSuper(100, world);
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🔥 Nitro Booster!", '#ef4444', 16));
+    }
+    else if (gId === 'na_ah') {
+      this.speedBoostTimer = 3500;
+      this.heal(1200, world);
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "📑 Na-Ah Tax Boost!", '#ec4899', 16));
+    }
+    else if (gId === 'reserve_buoy') {
+      this.chargeSuper(100, world);
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🛟 Reserve Buoy Ready!", '#16a34a', 16));
+    }
+    else if (gId === 'spicy_dice') {
+      this.chargeSuper(100, world);
+      this.heal(1500, world);
+      this.speedBoostTimer = 3000;
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🎲 Spicy Dice Roll!", '#a855f7', 16));
+    }
+    else if (gId === 'replanting') {
+      let leap = 180;
+      let tx = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(this.facingAngle) * leap));
+      let ty = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(this.facingAngle) * leap));
+      this.x = tx; this.y = ty;
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🍄 Spore Leap!", '#7e22ce', 16));
+    }
+    else if (gId === 'caramelize') {
+      this.speedBoostTimer = 4000;
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🍬 Caramelize Range Boost!", '#f43f5e', 16));
+    }
+    else if (gId === 'upper_cut') {
+      world.triggerScreenShake(8);
+      world.particles.push(new CircleSlashParticle(this.x, this.y, 130, '#4338ca'));
+      const targets = [world.player, ...world.bots].filter(b => b !== this && b && b.hp > 0);
+      targets.forEach(t => {
+        if (Math.hypot(t.x - this.x, t.y - this.y) < 130) {
+          t.takeDamage(1200, this.name, world);
+          t.stunTimer = 1000;
+        }
+      });
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🎸 Heavy Metal Flip!", '#ef4444', 16));
+    }
+    else if (gId === 'overcooked') {
+      world.triggerScreenShake(10);
+      for (let k = 0; k < 16; k++) {
+        let a = (k / 16) * Math.PI * 2;
+        world.particles.push(new Particle(this.x, this.y, Math.cos(a) * 4, Math.sin(a) * 4, '#ea580c', 4, 20));
+      }
+      const targets = [world.player, ...world.bots].filter(b => b !== this && b && b.hp > 0);
+      targets.forEach(t => {
+        if (Math.hypot(t.x - this.x, t.y - this.y) < 150) {
+          t.takeDamage(1400, this.name, world);
+        }
+      });
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🔥 Overcooked Blast!", '#f97316', 16));
+    }
+    else if (gId === 'snappy_snack') {
+      this.heal(1200, world);
+      this.chargeSuper(100, world);
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🦞 Snappy Snack Upgrade!", '#ef4444', 16));
+    }
+    else if (gId === 'healthy_topping') {
+      this.heal(1600, world);
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🍦 Healthy Topping!", '#f472b6', 16));
+    }
+    else if (gId === 'interlude') {
+      this.hardcoreShieldHp = 1500;
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🎶 Melodie Shield!", '#c084fc', 16));
+    }
+    else if (gId === 'rat_race') {
+      let dash = 180;
+      this.x = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(this.facingAngle) * dash));
+      this.y = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(this.facingAngle) * dash));
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🐀 Rat Dash!", '#eab308', 16));
+    }
+    else if (gId === 'spellbound') {
+      this.spawnShieldTimer = 2500;
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🔮 Spellbound Shield!", '#15803d', 16));
+    }
+    else if (gId === 'dormant_star') {
+      const targets = [world.player, ...world.bots].filter(b => b !== this && b && b.hp > 0);
+      let nearest: Character | null = null;
+      let minDist = 250;
+      for (let t of targets) {
+        let d = Math.hypot(t.x - this.x, t.y - this.y);
+        if (d < minDist) { minDist = d; nearest = t; }
+      }
+      if (nearest) {
+        nearest.stunTimer = 1800;
+        world.floatingTexts.push(new FloatingText(nearest.x, nearest.y - 20, "⭐ Cil Silenced!", '#0284c7', 16));
+      } else {
+        this.heal(1000, world);
+      }
+    }
+    else if (gId === 'ice_block') {
+      this.spawnShieldTimer = 2000;
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🧊 Ice Block Invulnerable!", '#38bdf8', 16));
+    }
+    else if (gId === 'toolbox') {
+      this.heal(1800, world);
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "🧰 Mecha Toolbox Heal!", '#f59e0b', 16));
+    }
+    else if (gId === 'phase_shifter') {
+      let dash = 200;
+      this.x = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(this.facingAngle) * dash));
+      this.y = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(this.facingAngle) * dash));
+      this.spawnShieldTimer = 1500;
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "⚡ Phase Shift!", '#ef4444', 16));
+    }
+    else {
+      this.speedBoostTimer = 3500;
+      this.heal(1200, world);
+      world.floatingTexts.push(new FloatingText(this.x, this.y - 20, "⚡ GADGET BOOST!", '#22c55e', 16));
     }
   }
 
@@ -2404,6 +2602,286 @@ export class Character {
         [-0.3, 0, 0.3].forEach(o => world.projectiles.push(new Projectile(this.x, this.y, angle + o, this.bulletSpeed, this.getDamage(), this.attackRange, this, 20, false, true)));
       }
     }
+    // STU
+    else if (this.id === 'stu') {
+      if (isSuper) {
+        let dash = 180;
+        let tx = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(angle) * dash));
+        let ty = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(angle) * dash));
+        this.x = tx; this.y = ty;
+        for (let i = 0; i < 10; i++) {
+          let a = Math.random() * Math.PI * 2;
+          world.particles.push(new Particle(this.x, this.y, Math.cos(a) * 3, Math.sin(a) * 3, '#ef4444', 3, 20));
+        }
+      } else {
+        [-0.08, 0.08].forEach(o => {
+          let proj = new Projectile(this.x, this.y, angle + o, this.bulletSpeed, this.getDamage(), this.attackRange, this, 8);
+          world.projectiles.push(proj);
+        });
+        this.chargeSuper(100, world);
+      }
+    }
+    // COLETTE
+    else if (this.id === 'colette') {
+      if (isSuper) {
+        let dashDist = 320;
+        let tx = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(angle) * dashDist));
+        let ty = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(angle) * dashDist));
+        const targets = [world.player, ...world.bots].filter(b => b !== this && b && b.hp > 0);
+        targets.forEach(t => {
+          if (Math.hypot(t.x - this.x, t.y - this.y) < 200) {
+            t.takeDamage(1200, this.name, world);
+          }
+        });
+        this.x = tx; this.y = ty;
+        world.triggerScreenShake(6);
+      } else {
+        let proj = new Projectile(this.x, this.y, angle, this.bulletSpeed, Math.max(600, Math.floor(this.getDamage() * 1.5)), this.attackRange, this, 10);
+        world.projectiles.push(proj);
+      }
+    }
+    // BUZZ
+    else if (this.id === 'buzz') {
+      if (isSuper) {
+        let buoy = new Projectile(this.x, this.y, angle, 20, 800, 380, this, 14, false, false, true);
+        world.projectiles.push(buoy);
+      } else {
+        [-0.2, 0, 0.2].forEach(o => {
+          world.projectiles.push(new Projectile(this.x, this.y, angle + o, this.bulletSpeed, this.getDamage(), this.attackRange, this, 12));
+        });
+      }
+    }
+    // CHESTER
+    else if (this.id === 'chester') {
+      if (isSuper) {
+        let bomb = new Projectile(this.x, this.y, angle, 0, 2200, 250, this, 16, false, false, true);
+        bomb.isBigBomb = true;
+        let dRange = Math.min(250, targetDist !== null ? targetDist : 250);
+        bomb.lobTargetX = this.x + Math.cos(angle) * dRange;
+        bomb.lobTargetY = this.y + Math.sin(angle) * dRange;
+        bomb.lobElapsed = 0; bomb.lobDuration = 600;
+        world.projectiles.push(bomb);
+      } else {
+        (this as any).bellSeq = (((this as any).bellSeq || 0) % 4) + 1;
+        let count = (this as any).bellSeq;
+        for (let i = 0; i < count; i++) {
+          let spread = (i - (count - 1) / 2) * 0.12;
+          world.projectiles.push(new Projectile(this.x, this.y, angle + spread, this.bulletSpeed, this.getDamage(), this.attackRange, this, 8));
+        }
+      }
+    }
+    // CORDELIUS
+    else if (this.id === 'cordelius') {
+      if (isSuper) {
+        let dRange = Math.min(300, targetDist !== null ? targetDist : 300);
+        let spore = new Projectile(this.x, this.y, angle, 18, 1000, dRange, this, 14, false, false, true);
+        world.projectiles.push(spore);
+        this.speedBoostTimer = 5000;
+      } else {
+        [-0.08, 0.08].forEach(o => {
+          world.projectiles.push(new Projectile(this.x, this.y, angle + o, this.bulletSpeed, this.getDamage(), this.attackRange, this, 9));
+        });
+      }
+    }
+    // MANDY
+    else if (this.id === 'mandy') {
+      if (isSuper) {
+        let beam = new Projectile(this.x, this.y, angle, 28, 2500, world.WORLD_SIZE, this, 22, false, true, true);
+        world.projectiles.push(beam);
+        world.triggerScreenShake(12);
+      } else {
+        let range = this.isMoving ? this.attackRange : this.attackRange * 1.35;
+        let candy = new Projectile(this.x, this.y, angle, this.bulletSpeed, this.getDamage(), range, this, 10);
+        world.projectiles.push(candy);
+      }
+    }
+    // DRACO
+    else if (this.id === 'draco') {
+      if (isSuper) {
+        this.speedBoostTimer = 6000;
+        this.heal(1500, world);
+        [-0.2, 0, 0.2].forEach(o => {
+          let flame = new Projectile(this.x, this.y, angle + o, 16, this.getDamage() * 1.2, 220, this, 12);
+          flame.isAmberFire = true;
+          world.projectiles.push(flame);
+        });
+      } else {
+        let slash = new Projectile(this.x, this.y, angle, 15, this.getDamage(), this.attackRange, this, 30, false, true);
+        slash.isFrankHammer = true;
+        world.projectiles.push(slash);
+      }
+    }
+    // PEARL
+    else if (this.id === 'pearl') {
+      if (isSuper) {
+        world.triggerScreenShake(14);
+        world.playSound('break_box');
+        for (let k = 0; k < 20; k++) {
+          let a = (k / 20) * Math.PI * 2;
+          world.particles.push(new Particle(this.x, this.y, Math.cos(a) * 5, Math.sin(a) * 5, '#ea580c', 4, 25));
+        }
+        const targets = [world.player, ...world.bots].filter(b => b !== this && b && b.hp > 0);
+        targets.forEach(t => {
+          if (Math.hypot(t.x - this.x, t.y - this.y) < 180) {
+            t.takeDamage(2200, this.name, world);
+          }
+        });
+      } else {
+        for (let i = -2; i <= 2; i++) {
+          world.projectiles.push(new Projectile(this.x, this.y, angle + i * 0.1, this.bulletSpeed, this.getDamage() * 0.7, this.attackRange, this, 8));
+        }
+      }
+    }
+    // CLANCY
+    else if (this.id === 'clancy') {
+      if (isSuper) {
+        for (let i = -5; i <= 5; i++) {
+          world.projectiles.push(new Projectile(this.x, this.y, angle + i * 0.08, this.bulletSpeed * 1.2, this.getDamage() * 0.8, this.attackRange * 1.2, this, 9, false, true, true));
+        }
+      } else {
+        [-0.1, 0, 0.1].forEach(o => {
+          world.projectiles.push(new Projectile(this.x, this.y, angle + o, this.bulletSpeed, this.getDamage(), this.attackRange, this, 9));
+        });
+      }
+    }
+    // BERRY
+    else if (this.id === 'berry') {
+      if (isSuper) {
+        let slide = 260;
+        this.x = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(angle) * slide));
+        this.y = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(angle) * slide));
+        this.heal(1200, world);
+      } else {
+        let dRange = Math.min(this.attackRange, targetDist !== null ? targetDist : this.attackRange);
+        let scoop = new Projectile(this.x, this.y, angle, 0, this.getDamage(), dRange, this, 14);
+        scoop.isBarleyBottle = true;
+        scoop.lobTargetX = this.x + Math.cos(angle) * dRange;
+        scoop.lobTargetY = this.y + Math.sin(angle) * dRange;
+        scoop.lobElapsed = 0; scoop.lobDuration = 550;
+        world.projectiles.push(scoop);
+      }
+    }
+    // MELODIE
+    else if (this.id === 'melodie') {
+      if (isSuper) {
+        let dash = 200;
+        this.x = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(angle) * dash));
+        this.y = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(angle) * dash));
+      } else {
+        let note = new Projectile(this.x, this.y, angle, this.bulletSpeed, this.getDamage(), this.attackRange, this, 12);
+        note.isMusicWave = true;
+        world.projectiles.push(note);
+      }
+    }
+    // MOE
+    else if (this.id === 'moe') {
+      if (isSuper) {
+        let charge = 320;
+        this.x = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.x + Math.cos(angle) * charge));
+        this.y = Math.max(50, Math.min(world.WORLD_SIZE - 50, this.y + Math.sin(angle) * charge));
+        world.triggerScreenShake(10);
+      } else {
+        let stone = new Projectile(this.x, this.y, angle, 0, this.getDamage(), this.attackRange, this, 10);
+        stone.isTickCluster = true;
+        stone.lobTargetX = this.x + Math.cos(angle) * this.attackRange;
+        stone.lobTargetY = this.y + Math.sin(angle) * this.attackRange;
+        stone.lobElapsed = 0; stone.lobDuration = 500;
+        world.projectiles.push(stone);
+      }
+    }
+    // WILLOW
+    else if (this.id === 'willow') {
+      if (isSuper) {
+        let hex = new Projectile(this.x, this.y, angle, 16, 1200, 320, this, 14, false, false, true);
+        world.projectiles.push(hex);
+      } else {
+        let puddle = new Projectile(this.x, this.y, angle, 0, this.getDamage(), this.attackRange, this, 12);
+        puddle.isBarleyBottle = true;
+        puddle.lobTargetX = this.x + Math.cos(angle) * this.attackRange;
+        puddle.lobTargetY = this.y + Math.sin(angle) * this.attackRange;
+        puddle.lobElapsed = 0; puddle.lobDuration = 550;
+        world.projectiles.push(puddle);
+      }
+    }
+    // OTIS
+    else if (this.id === 'otis') {
+      if (isSuper) {
+        let cil = new Projectile(this.x, this.y, angle, 18, 600, 300, this, 14, false, false, true);
+        cil.isCocoonWeb = true;
+        world.projectiles.push(cil);
+      } else {
+        for (let i = 0; i < 3; i++) {
+          setTimeout(() => {
+            if (this.hp > 0) {
+              world.projectiles.push(new Projectile(this.x, this.y, angle, this.bulletSpeed, this.getDamage() * 0.7, this.attackRange, this, 8));
+            }
+          }, i * 80);
+        }
+      }
+    }
+    // LOU
+    else if (this.id === 'lou') {
+      if (isSuper) {
+        let iceRink = new Projectile(this.x, this.y, angle, 0, 800, 320, this, 16, false, false, true);
+        iceRink.isSnowball = true;
+        iceRink.lobTargetX = this.x + Math.cos(angle) * 320;
+        iceRink.lobTargetY = this.y + Math.sin(angle) * 320;
+        iceRink.lobElapsed = 0; iceRink.lobDuration = 600;
+        world.projectiles.push(iceRink);
+      } else {
+        for (let i = 0; i < 3; i++) {
+          setTimeout(() => {
+            if (this.hp > 0) {
+              let cone = new Projectile(this.x, this.y, angle, this.bulletSpeed, this.getDamage() * 0.6, this.attackRange, this, 9);
+              cone.isSnowball = true;
+              world.projectiles.push(cone);
+            }
+          }, i * 90);
+        }
+      }
+    }
+    // MEG
+    else if (this.id === 'meg') {
+      if (isSuper) {
+        this.maxHp += 2000;
+        this.hp += 2000;
+        this.heal(2000, world);
+        world.floatingTexts.push(new FloatingText(this.x, this.y - 30, "🤖 MECHA SUIT!", '#f59e0b', 20));
+      } else {
+        [-0.1, 0.1].forEach(o => {
+          let p = new Projectile(this.x, this.y, angle + o, this.bulletSpeed, this.getDamage(), this.attackRange, this, 8);
+          p.isPiperBullet = true;
+          world.projectiles.push(p);
+        });
+      }
+    }
+    // MAX
+    else if (this.id === 'max') {
+      if (isSuper) {
+        this.speedBoostTimer = 6000;
+        const allies = [world.player, ...world.bots].filter(b => b && b.hp > 0 && Math.hypot(b.x - this.x, b.y - this.y) < 300);
+        allies.forEach(a => a.speedBoostTimer = 6000);
+        world.floatingTexts.push(new FloatingText(this.x, this.y - 30, "⚡ SPEED MAX!", '#ef4444', 20));
+      } else {
+        for (let i = 0; i < 4; i++) {
+          setTimeout(() => {
+            if (this.hp > 0) {
+              world.projectiles.push(new Projectile(this.x, this.y, angle, this.bulletSpeed, this.getDamage() * 0.5, this.attackRange, this, 7));
+            }
+          }, i * 70);
+        }
+      }
+    }
+    // DEFAULT FALLBACK FOR ANY UNMATCHED BRAWLER
+    else {
+      if (isSuper) {
+        [-0.2, 0, 0.2].forEach(o => {
+          world.projectiles.push(new Projectile(this.x, this.y, angle + o, this.bulletSpeed * 1.3, this.getDamage() * 1.5, this.attackRange * 1.2, this, 12, false, true, true));
+        });
+      } else {
+        world.projectiles.push(new Projectile(this.x, this.y, angle, this.bulletSpeed, this.getDamage(), this.attackRange, this, 9));
+      }
+    }
   }
 
   update(dt: number, world: GameWorld) {
@@ -2910,350 +3388,23 @@ export class Character {
     }
 
     const bob = this.isMoving ? Math.sin(Date.now() / 80) * 3 : Math.sin(Date.now() / 250) * 1.5;
+    const dir = getDirectionFromAngle(this.facingAngle);
 
     ctx.save();
     ctx.translate(this.x, this.y + bob - jumpOffset);
-    if (this.isJumping) { ctx.rotate(Date.now() / 100); } else { ctx.rotate(this.facingAngle); }
+    if (this.isJumping) {
+      ctx.rotate(Date.now() / 100);
+    }
 
-    ctx.lineWidth = 2.5; ctx.strokeStyle = '#000000';
+    const brawlerImg = getBrawlerImage(this.id, this.skinId || 'default', dir);
+    const size = this.radius * 2.8;
 
-    if (this.id === 'el_primo') {
-      ctx.fillStyle = this.skinColor;
-      ctx.beginPath(); ctx.arc(14, -14, 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(14, 14, 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(-2, 0, 15, 18, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(4, 0, 13, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.color;
-      ctx.beginPath(); ctx.arc(4, 0, 13.5, -Math.PI*0.65, Math.PI*0.65, true); 
-      ctx.lineTo(2, 9); ctx.lineTo(0, 0); ctx.lineTo(2, -9); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.secondary;
-      ctx.beginPath(); ctx.moveTo(-7, 0); ctx.lineTo(-4, -2); ctx.lineTo(-4, -5); ctx.lineTo(-2, -2); ctx.lineTo(1, 0); ctx.lineTo(-2, 2); ctx.lineTo(-4, 5); ctx.lineTo(-4, 2); ctx.closePath(); ctx.fill();
-      ctx.fillStyle = '#fff';
-      ctx.beginPath(); ctx.arc(11, 0, 5, -Math.PI/2.5, Math.PI/2.5); ctx.lineTo(9, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(11, -3); ctx.lineTo(14, -3); ctx.stroke(); 
-      ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(16, 0); ctx.stroke(); 
-      ctx.beginPath(); ctx.moveTo(11, 3); ctx.lineTo(14, 3); ctx.stroke(); 
-      ctx.fillStyle = '#fff'; ctx.strokeStyle = this.secondary; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.ellipse(6, -6, 3.5, 4.5, Math.PI/4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(6, 6, 3.5, 4.5, -Math.PI/4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#000';
-      ctx.beginPath(); ctx.arc(7, -6, 1.5, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.arc(7, 6, 1.5, 0, Math.PI*2); ctx.fill();
-    } 
-    else if (this.id === 'shelly') {
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(15, -10); ctx.lineTo(15, 10); ctx.fill(); 
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke(); 
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill(); 
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2.2, 0, Math.PI*2); ctx.arc(7, 3, 2.2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#475569'; ctx.fillRect(10, 5, 18, 4); ctx.strokeRect(10, 5, 18, 4); 
-    } 
-    else if (this.id === 'colt') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke(); 
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.arc(-2, 0, 12, Math.PI/2, Math.PI*1.5); ctx.fill(); 
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2.2, 0, Math.PI*2); ctx.arc(7, 3, 2.2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#94a3b8'; ctx.fillRect(10, -12, 14, 4); ctx.strokeRect(10, -12, 14, 4); 
-    } 
-    else if (this.id === 'spike') {
-      ctx.fillStyle = this.secondary;
-      ctx.beginPath(); ctx.arc(10, -12, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(10, 12, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; 
-      ctx.beginPath(); ctx.arc(6, -4, 2.8, 0, Math.PI*2); ctx.arc(6, 4, 2.8, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.ellipse(4, 2, 3, 4, 0, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI); ctx.fill(); 
-    } 
-    else if (this.id === 'kenji') {
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(24, 8); ctx.lineTo(26, 6); ctx.lineTo(0, 6); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#0f172a'; ctx.fillRect(4, 5, 4, 4);
-      ctx.fillStyle = this.color; 
-      ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor;
-      ctx.beginPath(); ctx.arc(4, 0, 9, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#ffffff'; 
-      ctx.fillRect(0, -11, 4, 22); ctx.strokeRect(0, -11, 4, 22);
-    }
-    else if (this.id === 'edgar') {
-      ctx.fillStyle = this.secondary; ctx.fillRect(4, -13, 10, 5); ctx.strokeRect(4, -13, 10, 5); ctx.fillRect(4, 8, 10, 5); ctx.strokeRect(4, 8, 10, 5);
-      ctx.fillStyle = this.color; ctx.fillRect(9, -13, 3, 5); ctx.fillRect(9, 8, 3, 5); 
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(-2, 0, 10, Math.PI/2, Math.PI*1.5); ctx.fill(); 
-    }
-    else if (this.id === 'bibi') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke(); 
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#000000'; ctx.beginPath(); ctx.arc(-4, 0, 12, Math.PI/2, Math.PI*1.5); ctx.fill(); 
-      ctx.beginPath(); ctx.ellipse(4, -8, 8, 4, -0.2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.arc(12, 4, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke(); 
-      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(10, 12, 24, 6); ctx.strokeRect(10, 12, 24, 6); 
-      ctx.fillStyle = '#000'; ctx.fillRect(10, 12, 6, 6);
-    }
-    else if (this.id === 'leon') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke(); 
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.arc(0, 0, 12, Math.PI*0.3, Math.PI*1.7); ctx.fill(); 
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#f3f4f6'; ctx.beginPath(); ctx.arc(0, -11, 4, 0, Math.PI*2); ctx.fill(); ctx.stroke(); 
-    }
-    else if (this.id === 'crow') {
-      if (this.skinId === 'night_mecha' || this.skinId === 'gold_mecha') {
-        ctx.fillStyle = this.color; ctx.fillRect(-12, -12, 24, 24); ctx.strokeRect(-12, -12, 24, 24);
-        ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.moveTo(10, -4); ctx.lineTo(24, 0); ctx.lineTo(10, 4); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#ef4444'; ctx.fillRect(4, -6, 4, 12);
-      } else {
-        ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-        ctx.fillStyle = (this.skinId === 'crowbone') ? '#06b6d4' : '#f59e0b';
-        ctx.beginPath(); ctx.moveTo(3, -5); ctx.quadraticCurveTo(15, -4, 22, 0); ctx.quadraticCurveTo(12, 5, 3, 5); ctx.closePath(); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(6, -3, 2, 0, Math.PI*2); ctx.arc(6, 3, 2, 0, Math.PI*2); ctx.fill();
-      }
-    }
-    else if (this.id === 'surge') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.secondary; ctx.fillRect(-5, -6, 12, 12);
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 9, 0, Math.PI*2); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(-3, -5); ctx.lineTo(5, 0); ctx.lineTo(-3, 5); ctx.stroke();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(6, -2, 1.5, 0, Math.PI*2); ctx.arc(6, 2, 1.5, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'fang') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#1e40af'; ctx.beginPath(); ctx.moveTo(-6, -8); ctx.quadraticCurveTo(5, 0, -6, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.moveTo(6, 12); ctx.lineTo(18, 12); ctx.lineTo(14, 16); ctx.lineTo(6, 16); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-    else if (this.id === 'kit') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 11, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.moveTo(-6, -8); ctx.lineTo(2, -15); ctx.lineTo(4, -8); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(-6, 8); ctx.lineTo(2, 15); ctx.lineTo(4, 8); ctx.closePath(); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(6, -3, 2, 0, Math.PI*2); ctx.arc(6, 3, 2, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'gale') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      // Draw Gale's blue snow cap
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.arc(0, 0, 16.5, Math.PI, 0); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(-16, 0, 3, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Fluffy mustache
-      ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4, 0); ctx.quadraticCurveTo(8, 8, 4, 11); ctx.stroke();
-    }
-    else if (this.id === 'mico') {
-      // Ears
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(-14, 0, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(14, 0, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Body head
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(2, 0, 11, 0, Math.PI*2); ctx.fill();
-      // Eyes
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(6, -3, 2, 0, Math.PI*2); ctx.arc(6, 3, 2, 0, Math.PI*2); ctx.fill();
-      // Headphone / crown band
-      ctx.strokeStyle = this.secondary; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(0, 0, 17, Math.PI*1.1, Math.PI*1.9); ctx.stroke();
-    }
-    else if (this.id === 'charlie') {
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      // Pink Hair bangs
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.arc(0, 0, 16.5, Math.PI*0.8, Math.PI*1.2); ctx.fill();
-      ctx.beginPath(); ctx.arc(1, 0, 12, Math.PI*1.1, Math.PI*1.5); ctx.fill();
-      // Eyes
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(6, -3, 2, 0, Math.PI*2); ctx.arc(6, 3, 2, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'mortis') {
-      // Cape on the back
-      ctx.fillStyle = '#1e1b29'; ctx.beginPath(); ctx.arc(-3, 0, 14, Math.PI/2, Math.PI*1.5); ctx.fill(); ctx.stroke();
-      // Body circle
-      ctx.fillStyle = '#3b2f4f'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Face
-      ctx.fillStyle = '#e0f2fe'; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      // Eyes (vampire eyes)
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-      // Hat/cape high collar
-      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(0, 0, 16.5, Math.PI*0.9, Math.PI*1.1); ctx.fill();
-    }
-    else if (this.id === 'piper') {
-      // Blue Dress body
-      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Face
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      // Blonde Hair
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath(); ctx.arc(-2, -7, 6, 0, Math.PI*2); ctx.arc(-2, 7, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Eyes
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-      // Pink umbrella on the back
-      ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.arc(-11, 0, 7, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    }
-    else if (this.id === 'dynamike') {
-      // Body
-      ctx.fillStyle = '#2563eb'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Face
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      // White beard
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(8, 0, 6, -Math.PI*0.4, Math.PI*0.4); ctx.fill(); ctx.stroke();
-      // Yellow helmet
-      ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(-2, 0, 11, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Helmet light
-      ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(5, 0, 3, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Eyes
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(6, -3, 1.8, 0, Math.PI*2); ctx.arc(6, 3, 1.8, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'frank') {
-      // Massive square hammer on back
-      ctx.fillStyle = '#374151'; ctx.fillRect(-14, -8, 12, 16); ctx.strokeRect(-14, -8, 12, 16);
-      // Body circle
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Face
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 11, 0, Math.PI*2); ctx.fill();
-      // Square purple headphones/hair on sides
-      ctx.fillStyle = this.secondary; ctx.fillRect(-4, -15, 6, 4); ctx.strokeRect(-4, -15, 6, 4);
-      ctx.fillRect(-4, 11, 6, 4); ctx.strokeRect(-4, 11, 6, 4);
-      ctx.lineWidth = 3.5; ctx.strokeStyle = this.secondary; ctx.beginPath(); ctx.moveTo(-2, -12); ctx.lineTo(-2, 12); ctx.stroke();
-      ctx.lineWidth = 2.5; ctx.strokeStyle = '#000000';
-      // Angry eyebrows
-      ctx.strokeStyle = '#000000'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(4, -5); ctx.lineTo(10, -3); ctx.moveTo(4, 5); ctx.lineTo(10, 3); ctx.stroke();
-      ctx.lineWidth = 2.5;
-      // Eyes
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'poco') {
-      // Guitar/mariachi instrument on back
-      ctx.fillStyle = '#b45309'; ctx.beginPath(); ctx.ellipse(-11, 0, 7, 5, 0, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Skeleton head
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Black eye sockets
-      ctx.fillStyle = '#111827'; ctx.beginPath(); ctx.arc(5, -4, 3.5, 0, Math.PI*2); ctx.arc(5, 4, 3.5, 0, Math.PI*2); ctx.fill();
-      // Skeleton nose
-      ctx.beginPath(); ctx.moveTo(8, 0); ctx.lineTo(6, -1); ctx.lineTo(6, 1); ctx.closePath(); ctx.fill();
-      // Sombrero Hat (very wide rim)
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(-2, 0, 19, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Hat inner crown
-      ctx.fillStyle = this.secondary; ctx.beginPath(); ctx.arc(-2, 0, 11, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Festive symbols on hat rim
-      ctx.fillStyle = '#3b82f6'; ctx.beginPath(); ctx.arc(10, -10, 2, 0, Math.PI*2); ctx.arc(10, 10, 2, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'tara') {
-      // Wrapped head (purple/pink)
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Dark slit for the single glowing eye
-      ctx.fillStyle = '#111827'; ctx.fillRect(2, -7, 6, 14);
-      // Single pink glowing eye in the middle
-      ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(5, 0, 3.5, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.arc(6, -1, 1, 0, Math.PI*2); ctx.fill();
-      // Cards on the back
-      ctx.fillStyle = '#cbd5e1'; ctx.fillRect(-12, -10, 6, 9); ctx.strokeRect(-12, -10, 6, 9);
-      ctx.fillStyle = '#e11d48'; ctx.fillRect(-10, 1, 6, 9); ctx.strokeRect(-10, 1, 6, 9);
-    }
-    else if (this.id === 'tick') {
-      // Wind-up key on the back
-      ctx.strokeStyle = '#94a3b8'; ctx.lineWidth = 4;
-      ctx.beginPath(); ctx.moveTo(-14, 0); ctx.lineTo(-20, 0); ctx.stroke();
-      ctx.fillStyle = '#64748b'; ctx.beginPath(); ctx.arc(-22, -4, 4, 0, Math.PI*2); ctx.arc(-22, 4, 4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.lineWidth = 2.5;
-      // Ball body/head
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Faceplate
-      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(4, 0, 11, -Math.PI*0.6, Math.PI*0.6); ctx.closePath(); ctx.fill(); ctx.stroke();
-      // Funny digital glowing eyes (one cross, one dot)
-      ctx.strokeStyle = '#facc15'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.moveTo(6, -4); ctx.lineTo(10, -2); ctx.moveTo(8, -5); ctx.lineTo(8, -1); ctx.stroke();
-      ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(8, 3, 2, 0, Math.PI*2); ctx.fill();
-      ctx.lineWidth = 2.5;
-      // Red fuse on head
-      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(-1, -11, 4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    }
-    else if (this.id === 'amber') {
-      // Fire torch in her hand
-      ctx.fillStyle = '#78350f'; ctx.fillRect(10, 10, 4, 10); ctx.strokeRect(10, 10, 4, 10);
-      ctx.fillStyle = '#ea580c'; ctx.beginPath(); ctx.arc(12, 8, 4.5, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(12, 8, 2.5, 0, Math.PI*2); ctx.fill();
-      // Body
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Face
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      // Bright Orange Fire Hair on back/sides
-      ctx.fillStyle = '#ea580c';
-      ctx.beginPath(); ctx.arc(-4, -8, 7, 0, Math.PI*2); ctx.arc(-4, 8, 7, 0, Math.PI*2); ctx.arc(-7, 0, 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      // Eyes
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'bull') {
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath(); ctx.arc(0, -11, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(0, 11, 5, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(-5, 0, 8, 0, Math.PI*2); ctx.fill();
-      ctx.strokeStyle = '#eab308'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(10, 0, 4, -Math.PI*0.5, Math.PI*0.5); ctx.stroke();
-    }
-    else if (this.id === 'brock') {
-      ctx.fillStyle = '#475569'; ctx.fillRect(6, 6, 16, 7); ctx.strokeRect(6, 6, 16, 7);
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#fbbf24'; ctx.fillRect(5, -6, 4, 12); ctx.strokeRect(5, -6, 4, 12);
-      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(-4, 0, 9, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'barley') {
-      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(-3, 0, 12, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#94a3b8'; ctx.beginPath(); ctx.arc(0, 0, 15, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#facc15'; ctx.beginPath(); ctx.arc(6, 0, 4.5, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(12, -2); ctx.lineTo(6, 0); ctx.lineTo(12, 2); ctx.lineTo(6, 6); ctx.closePath(); ctx.fill(); ctx.stroke();
-    }
-    else if (this.id === 'nita') {
-      ctx.fillStyle = '#7c2d12'; ctx.beginPath(); ctx.arc(0, 0, 17, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(-4, -13, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.arc(-4, 13, 6, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(4, 0, 9, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#3b82f6'; ctx.fillRect(4, -4, 4, 8);
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -2, 1.8, 0, Math.PI*2); ctx.arc(7, 2, 1.8, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'bo') {
-      ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.ellipse(-9, -10, 8, 4, Math.PI/4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.beginPath(); ctx.ellipse(-9, 10, 8, 4, -Math.PI/4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#1e293b'; ctx.fillRect(5, -6, 4, 12); ctx.strokeRect(5, -6, 4, 12);
-    }
-    else if (this.id === 'jessie') {
-      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(-12, 0, 8, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.color; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(-2, 0, 13, Math.PI*0.5, Math.PI*1.5); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = this.skinColor; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'emz') {
-      ctx.fillStyle = '#c084fc'; ctx.beginPath(); ctx.arc(-11, -9, 4, 0, Math.PI*2); ctx.arc(-11, 9, 4, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#e2e8f0'; ctx.fillRect(2, -8, 6, 16); ctx.strokeRect(2, -8, 6, 16);
-      ctx.fillStyle = '#ec4899'; ctx.beginPath(); ctx.arc(7, -3, 3, 0, Math.PI*2); ctx.arc(7, 3, 3, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-    }
-    else if (this.id === 'rico') {
-      ctx.fillStyle = 'rgba(255,255,255,0.45)'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(-4, -4, 3, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#3b82f6'; ctx.beginPath(); ctx.arc(0, 4, 3, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(4, -2, 3, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(6, 0, 4, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'darryl') {
-      ctx.fillStyle = '#78350f'; ctx.beginPath(); ctx.arc(0, 0, 16, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.strokeStyle = '#eab308'; ctx.lineWidth = 2.5;
-      ctx.beginPath(); ctx.arc(0, 0, 11, 0, Math.PI*2); ctx.stroke();
-      ctx.fillStyle = '#1e293b'; ctx.beginPath(); ctx.arc(-4, 0, 13, Math.PI, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#0284c7'; ctx.beginPath(); ctx.arc(6, 0, 4, 0, Math.PI*2); ctx.fill();
-    }
-    else if (this.id === 'gene') {
-      ctx.fillStyle = '#fbbf24'; ctx.beginPath(); ctx.arc(-11, 8, 4, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#a855f7'; ctx.beginPath(); ctx.arc(-4, 0, 14, 0, Math.PI*2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(2, 0, 3.5, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#f472b6'; ctx.beginPath(); ctx.arc(3, 0, 10, 0, Math.PI*2); ctx.fill();
-      ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(7, -3, 2, 0, Math.PI*2); ctx.arc(7, 3, 2, 0, Math.PI*2); ctx.fill();
+    if (brawlerImg && brawlerImg.complete && brawlerImg.naturalWidth > 0) {
+      ctx.drawImage(brawlerImg, -size / 2, -size / 2, size, size);
+    } else {
+      // Fallback if image is loading on frame 1
+      ctx.fillStyle = this.color || '#3b82f6';
+      ctx.beginPath(); ctx.arc(0, 0, this.radius, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     }
 
     ctx.restore();

@@ -1,6 +1,10 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
-import { BRAWLER_TEMPLATES, SKIN_DATA } from './brawlerTemplates';
+import { BRAWLER_TEMPLATES, SKIN_DATA, BUFFY_THEMES, ALL_BUFFIES, BUFFY_MAP } from './brawlerTemplates';
+import { BuffyInfo, BuffyTheme } from './types';
 import { getBrawlerSVG } from './brawlerSvg';
+import { auth, db, googleProvider, signInAnonymously, signInWithPopup, signOut } from './firebase';
+import { doc, setDoc, getDoc } from 'firebase/firestore';
+import { onAuthStateChanged, User as FirebaseUser } from 'firebase/auth';
 import { 
   GameWorld, Character, Projectile, PowerBox, PowerCube, 
   Obstacle, Bush, MysteryBox, EnergyDrink, JumpPad, 
@@ -757,6 +761,51 @@ export default function App() {
     return saved ? parseInt(saved) : 0;
   });
 
+  // --- PRESTIGE & BUFFY SYSTEM STATE ---
+  const [prestigeLevel, setPrestigeLevel] = useState<number>(() => {
+    const active = localStorage.getItem('brawlstars_active_user');
+    if (active) {
+      try {
+        const u = JSON.parse(active);
+        if (u.prestigeLevel !== undefined) return u.prestigeLevel;
+      } catch (e) {}
+    }
+    const saved = localStorage.getItem('brawl_prestige_level');
+    return saved ? parseInt(saved) : 0;
+  });
+
+  const [unlockedBuffies, setUnlockedBuffies] = useState<string[]>(() => {
+    const active = localStorage.getItem('brawlstars_active_user');
+    if (active) {
+      try {
+        const u = JSON.parse(active);
+        if (u.unlockedBuffies) return u.unlockedBuffies;
+      } catch (e) {}
+    }
+    const saved = localStorage.getItem('brawl_unlocked_buffies');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) {}
+    }
+    return [];
+  });
+
+  const [equippedBuffy, setEquippedBuffy] = useState<string>(() => {
+    const active = localStorage.getItem('brawlstars_active_user');
+    if (active) {
+      try {
+        const u = JSON.parse(active);
+        if (u.equippedBuffy) return u.equippedBuffy;
+      } catch (e) {}
+    }
+    return localStorage.getItem('brawl_equipped_buffy') || '';
+  });
+
+  const [showBuffyShop, setShowBuffyShop] = useState<boolean>(false);
+  const [showPrestigeModal, setShowPrestigeModal] = useState<boolean>(false);
+  const [pulledBuffy, setPulledBuffy] = useState<BuffyInfo | null>(null);
+  const [isPullingBuffy, setIsPullingBuffy] = useState<boolean>(false);
+  const [selectedThemeTab, setSelectedThemeTab] = useState<string>('all');
+
   const [brawlerStates, setBrawlerStates] = useState<Record<string, BrawlerState>>(() => {
     const active = localStorage.getItem('brawlstars_active_user');
     if (active) {
@@ -766,7 +815,11 @@ export default function App() {
       } catch (e) {}
     }
     const saved = localStorage.getItem('brawl_brawler_states');
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {}
+    }
 
     // Initial states: Shelly unlocked, others locked but can be bought or unlocked
     const initial: Record<string, BrawlerState> = {};
@@ -818,7 +871,12 @@ export default function App() {
 
   const [unlockedEmotes, setUnlockedEmotes] = useState<string[]>(() => {
     const saved = localStorage.getItem('brawl_unlocked_emotes');
-    return saved ? JSON.parse(saved) : ['👍', '😡', '😄', '❤️'];
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {}
+    }
+    return ['👍', '😡', '😄', '❤️'];
   });
 
   useEffect(() => {
@@ -832,7 +890,12 @@ export default function App() {
   const [showLoadoutModal, setShowLoadoutModal] = useState(false);
   const [unlockedSkins, setUnlockedSkins] = useState<string[]>(() => {
     const saved = localStorage.getItem('brawl_unlocked_skins');
-    return saved ? JSON.parse(saved) : ['default'];
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {}
+    }
+    return ['default'];
   });
 
   // --- MAPS, TOASTS & QUESTS STATE ---
@@ -1310,10 +1373,76 @@ export default function App() {
     }
   };
 
+  const handlePrestige = () => {
+    if (totalTrophies < 100 && prestigeLevel === 0) {
+      addToast("Need 100 Trophies!", "Reach 100 total trophies to unlock Prestige Mode.");
+      return;
+    }
+    const newLevel = prestigeLevel + 1;
+    setPrestigeLevel(newLevel);
+    // Reset brawler trophies to 0
+    setBrawlerStates(prev => {
+      const next: Record<string, BrawlerState> = {};
+      Object.keys(prev).forEach(bId => {
+        next[bId] = {
+          ...prev[bId],
+          trophies: 0,
+        };
+      });
+      return next;
+    });
+    setTotalTrophies(0);
+    setShowPrestigeModal(false);
+    playAudio('power_up');
+    addToast(`⭐ PRESTIGE ${newLevel} UNLOCKED!`, `You earned Prestige Level ${newLevel}! Trophy difficulty increased.`);
+  };
+
+  const handlePullBuffy = () => {
+    if (coins < 2000 || powerPoints < 2000) {
+      addToast("Insufficient Resources!", "Requires 2,000 Coins and 2,000 Power Points to pull a Buffy!");
+      return;
+    }
+    if (isPullingBuffy) return;
+
+    setIsPullingBuffy(true);
+    setCoins(prev => prev - 2000);
+    setPowerPoints(prev => prev - 2000);
+    playAudio('power_up');
+
+    // Filter by theme if selected tab is a specific theme
+    let candidateBuffies = ALL_BUFFIES;
+    if (selectedThemeTab !== 'all') {
+      candidateBuffies = ALL_BUFFIES.filter(b => b.themeId === selectedThemeTab);
+    }
+
+    setTimeout(() => {
+      const chosen = candidateBuffies[Math.floor(Math.random() * candidateBuffies.length)];
+      setPulledBuffy(chosen);
+      setIsPullingBuffy(false);
+
+      if (unlockedBuffies.includes(chosen.id)) {
+        // Refund 1,000 coins for duplicate!
+        setCoins(prev => prev + 1000);
+        addToast(`DUPLICATE BUFFY! (${chosen.name})`, "+1,000 Coins duplicate refund awarded!");
+      } else {
+        setUnlockedBuffies(prev => [...prev, chosen.id]);
+        if (!equippedBuffy) {
+          setEquippedBuffy(chosen.id);
+        }
+        addToast(`✨ NEW BUFFY UNLOCKED!`, `Got ${chosen.name} (${chosen.themeName} theme)!`);
+      }
+      playAudio('power_up');
+    }, 1200);
+  };
+
   const [toasts, setToasts] = useState<{ id: string; text: string; subtext: string }[]>([]);
   const [quests, setQuests] = useState<Quest[]>(() => {
     const saved = localStorage.getItem('brawl_quests');
-    if (saved) return JSON.parse(saved);
+    if (saved) {
+      try {
+        return JSON.parse(saved);
+      } catch (e) {}
+    }
 
     return [
       { id: 'kills', title: 'Showdown Slayer', description: 'Defeat 5 total opponents in battle', target: 5, progress: 0, rewardCoins: 200, rewardPP: 50, completed: false },
@@ -1371,6 +1500,18 @@ export default function App() {
   }, [totalTrophies]);
 
   useEffect(() => {
+    localStorage.setItem('brawl_prestige_level', prestigeLevel.toString());
+  }, [prestigeLevel]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_unlocked_buffies', JSON.stringify(unlockedBuffies));
+  }, [unlockedBuffies]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_equipped_buffy', equippedBuffy);
+  }, [equippedBuffy]);
+
+  useEffect(() => {
     localStorage.setItem('brawl_brawler_states', JSON.stringify(brawlerStates));
   }, [brawlerStates]);
 
@@ -1390,6 +1531,9 @@ export default function App() {
       coins,
       powerPoints,
       totalTrophies,
+      prestigeLevel,
+      unlockedBuffies,
+      equippedBuffy,
       brawlerStates,
       unlockedSkins,
     };
@@ -1407,6 +1551,95 @@ export default function App() {
       localStorage.setItem('brawlstars_auth_users', JSON.stringify(users));
     }
   }, [coins, powerPoints, totalTrophies, brawlerStates, unlockedSkins, currentUser?.username]);
+
+  // --- FIREBASE CLOUD SAVE & AUTHENTICATION INTEGRATION ---
+  const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
+  const [cloudSyncStatus, setCloudSyncStatus] = useState<'synced' | 'syncing' | 'idle' | 'error'>('idle');
+
+  useEffect(() => {
+    const unsubscribe = onAuthStateChanged(auth, async (u) => {
+      setFbUser(u);
+      if (u) {
+        try {
+          const ref = doc(db, 'users', u.uid);
+          const snap = await getDoc(ref);
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data.coins !== undefined) setCoins(data.coins);
+            if (data.powerPoints !== undefined) setPowerPoints(data.powerPoints);
+            if (data.totalTrophies !== undefined) setTotalTrophies(data.totalTrophies);
+            if (data.prestigeLevel !== undefined) setPrestigeLevel(data.prestigeLevel);
+            if (data.unlockedBuffies) setUnlockedBuffies(data.unlockedBuffies);
+            if (data.equippedBuffy !== undefined) setEquippedBuffy(data.equippedBuffy);
+            if (data.brawlerStates) setBrawlerStates(data.brawlerStates);
+            if (data.unlockedSkins) setUnlockedSkins(data.unlockedSkins);
+          }
+        } catch (err) {
+          console.error("Firestore load error:", err);
+        }
+      }
+    });
+    return () => unsubscribe();
+  }, []);
+
+  useEffect(() => {
+    if (!fbUser) return;
+    const saveToCloud = async () => {
+      setCloudSyncStatus('syncing');
+      try {
+        await setDoc(doc(db, 'users', fbUser.uid), {
+          uid: fbUser.uid,
+          displayName: fbUser.displayName || currentUser?.username || 'Brawler',
+          email: fbUser.email || '',
+          coins,
+          powerPoints,
+          totalTrophies,
+          prestigeLevel,
+          unlockedBuffies,
+          equippedBuffy,
+          brawlerStates,
+          unlockedSkins,
+          updatedAt: new Date().toISOString()
+        }, { merge: true });
+        setCloudSyncStatus('synced');
+      } catch (e) {
+        console.error("Cloud save failed:", e);
+        setCloudSyncStatus('error');
+      }
+    };
+    const timer = setTimeout(saveToCloud, 1200);
+    return () => clearTimeout(timer);
+  }, [coins, powerPoints, totalTrophies, prestigeLevel, unlockedBuffies, equippedBuffy, brawlerStates, unlockedSkins, fbUser]);
+
+  const handleGoogleSignIn = async () => {
+    try {
+      await signInWithPopup(auth, googleProvider);
+      playAudio('power_up');
+      addToast("🔥 Firebase Connected!", "Cloud save active with Google Account.");
+    } catch (err: any) {
+      addToast("Sign-In Notice", err.message || "Could not sign in with Google.");
+    }
+  };
+
+  const handleAnonymousSignIn = async () => {
+    try {
+      await signInAnonymously(auth);
+      playAudio('power_up');
+      addToast("🔥 Cloud Save Active!", "Anonymous cloud sync enabled on Firestore.");
+    } catch (err: any) {
+      addToast("Cloud Notice", err.message || "Failed to initialize anonymous cloud save.");
+    }
+  };
+
+  const handleFirebaseSignOut = async () => {
+    try {
+      await signOut(auth);
+      setFbUser(null);
+      addToast("Logged Out", "Firebase session closed.");
+    } catch (err: any) {
+      console.error(err);
+    }
+  };
 
   // --- BRAWL STARS MODALS & EXTRA STATES ---
   const [showProfileModal, setShowProfileModal] = useState<boolean>(false);
@@ -1931,6 +2164,17 @@ export default function App() {
     else if (finalPlacement === 8) { rawCoins = 12; rawPP = 2; rawTrophies = -2; }
     else if (finalPlacement === 9) { rawCoins = 10; rawPP = 1; rawTrophies = -3; }
 
+    // --- APPLY PRESTIGE HARDCORE MULTIPLIERS ---
+    if (prestigeLevel > 0) {
+      if (rawTrophies > 0) {
+        const gainMult = Math.max(0.3, 1 - prestigeLevel * 0.15);
+        rawTrophies = Math.max(1, Math.floor(rawTrophies * gainMult));
+      } else if (rawTrophies < 0) {
+        const lossMult = 1 + prestigeLevel * 0.35;
+        rawTrophies = Math.min(-1, Math.floor(rawTrophies * lossMult));
+      }
+    }
+
     // Add final skills / points
     setCoins(prev => prev + rawCoins);
     setPowerPoints(prev => prev + rawPP);
@@ -2071,6 +2315,9 @@ export default function App() {
       multiplayerSeed,
       selectedGameMode
     );
+    if (equippedBuffy && BUFFY_MAP[equippedBuffy] && (engine as any).world?.player) {
+      (engine as any).world.player.applyLoadout(BUFFY_MAP[equippedBuffy]);
+    }
     gameEngineRef.current = engine;
     engine.start();
 
@@ -2323,16 +2570,47 @@ export default function App() {
                     !currentUser?.isGuest && <span className="text-[10px] bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 px-1.5 rounded-full lowercase font-bold tracking-normal">member</span>
                   )}
                 </h2>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <Trophy className="w-4 h-4 fill-amber-500 text-amber-500" />
-                  <span className="font-bold text-lg text-slate-100">{totalTrophies} <span className="text-xs text-slate-400 font-medium">Trophies</span></span>
-                  <span className="text-xs text-slate-500 font-bold ml-1 italic">(Click to view Profile)</span>
+                <div className="flex items-center gap-2 mt-0.5">
+                  <div className="flex items-center gap-1">
+                    <Trophy className="w-4 h-4 fill-amber-500 text-amber-500" />
+                    <span className="font-bold text-lg text-slate-100">{totalTrophies} <span className="text-xs text-slate-400 font-medium">Trophies</span></span>
+                  </div>
+                  {prestigeLevel > 0 && (
+                    <span className="bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 font-black text-[10px] px-2 py-0.5 rounded-full border border-amber-300 shadow">
+                      ⭐ P{prestigeLevel}
+                    </span>
+                  )}
+                  {fbUser ? (
+                    <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-[9px] font-black px-2 py-0.5 rounded-full flex items-center gap-1 shadow">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                      🔥 FIREBASE SYNCED
+                    </span>
+                  ) : (
+                    <span className="text-xs text-slate-500 font-bold italic">(Click Profile)</span>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* Currencies panel */}
-            <div className="flex items-center gap-3">
+            {/* Currencies & Prestige panel */}
+            <div className="flex items-center gap-3 flex-wrap">
+              {/* Prestige Button */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setShowPrestigeModal(true);
+                  playAudio('power_up');
+                }}
+                className="bg-gradient-to-r from-rose-600 to-amber-600 hover:from-rose-500 hover:to-amber-500 text-white font-black text-xs px-4 py-3.5 rounded-2xl border-2 border-amber-400/40 shadow-lg flex items-center gap-2 hover:scale-105 active:scale-95 transition-all cursor-pointer backdrop-blur"
+                title="Prestige System"
+              >
+                <Award className="w-5 h-5 text-amber-300 animate-pulse" />
+                <div className="flex flex-col items-start leading-none">
+                  <span className="text-[10px] text-amber-200 uppercase font-extrabold">PRESTIGE</span>
+                  <span className="text-sm font-black">LEVEL P{prestigeLevel}</span>
+                </div>
+              </button>
+
               {/* Coins block */}
               <div className="bg-slate-900/90 border-2 border-yellow-500/30 rounded-2xl px-5 py-3.5 flex items-center gap-3 shadow-md backdrop-blur">
                 <div className="w-7 h-7 bg-yellow-500 rounded-full flex items-center justify-center text-slate-900 font-black text-sm shadow animate-bounce">
@@ -2507,6 +2785,26 @@ export default function App() {
                     EDIT
                   </div>
                 </button>
+
+                {/* Buffy Slot */}
+                <button
+                  onClick={() => {
+                    setShowBuffyShop(true);
+                    playAudio('power_up');
+                  }}
+                  className="w-14 h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 border-2 border-amber-500/60 flex flex-col items-center justify-center relative shadow-lg group transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer"
+                  title="Buffy Theme Companion"
+                >
+                  <span className="text-xl">
+                    {equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].icon : '✨'}
+                  </span>
+                  <span className="text-[8px] font-black uppercase text-amber-400 mt-0.5 tracking-tighter">
+                    {equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].name.split(' ')[0] : 'BUFFY'}
+                  </span>
+                  <div className="absolute -top-1.5 -right-1.5 bg-amber-500 text-slate-950 text-[8px] font-black px-1 py-0.5 rounded-md scale-0 group-hover:scale-100 transition-transform">
+                    SHOP
+                  </div>
+                </button>
               </div>
             </div>
           </div>
@@ -2516,17 +2814,33 @@ export default function App() {
             {/* Sub navigation actions */}
             <div className="flex flex-wrap items-center justify-center gap-3">
               <button
+                id="buffy_shop_btn"
+                onClick={() => {
+                  setShowBuffyShop(true);
+                  playAudio('power_up');
+                }}
+                className="bg-gradient-to-r from-amber-600/30 to-purple-600/30 hover:from-amber-500/40 hover:to-purple-500/40 border-2 border-amber-500/50 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer relative"
+              >
+                <Sparkles className="w-5 h-5 text-amber-300 animate-spin" /> BUFFIES ({unlockedBuffies.length}/{ALL_BUFFIES.length})
+                {equippedBuffy && (
+                  <span className="absolute -top-2 -right-2 bg-amber-500 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full shadow border border-slate-900">
+                    EQUIPPED
+                  </span>
+                )}
+              </button>
+
+              <button
                 id="brawler_list_btn"
                 onClick={() => setShowBrawlersModal(true)}
-                className="bg-slate-900 hover:bg-slate-800 border-2 border-indigo-500/30 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all"
+                className="bg-slate-900 hover:bg-slate-800 border-2 border-indigo-500/30 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
               >
-                <Award className="w-5 h-5 text-indigo-400" /> BRAWLERS ({Object.values(brawlerStates).filter((b: BrawlerState) => b.unlocked).length}/16)
+                <Award className="w-5 h-5 text-indigo-400" /> BRAWLERS ({Object.values(brawlerStates).filter((b: BrawlerState) => b.unlocked).length}/{Object.keys(BRAWLER_TEMPLATES).length})
               </button>
               
               <button
                 id="shop_btn"
                 onClick={() => setShowShopModal(true)}
-                className="bg-slate-900 hover:bg-slate-800 border-2 border-emerald-500/30 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all"
+                className="bg-slate-900 hover:bg-slate-800 border-2 border-emerald-500/30 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
               >
                 <ShoppingBag className="w-5 h-5 text-emerald-400 animate-pulse" /> SKIN SHOP
               </button>
@@ -2537,7 +2851,7 @@ export default function App() {
                   setShowQuestsModal(true);
                   playAudio('power_up');
                 }}
-                className="bg-slate-900 hover:bg-slate-800 border-2 border-purple-500/30 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all"
+                className="bg-slate-900 hover:bg-slate-800 border-2 border-purple-500/30 text-white font-black text-sm tracking-wider px-6 py-4 rounded-2xl flex items-center gap-2.5 shadow-lg hover:scale-105 active:scale-95 transition-all cursor-pointer"
               >
                 <Compass className="w-5 h-5 text-purple-400" /> QUESTS ({quests.filter(q => q.completed).length}/{quests.length})
               </button>
@@ -2593,11 +2907,6 @@ export default function App() {
                     ⚔️ TEAM DEATHMATCH
                   </button>
                 </div>
-                <p className="text-[9px] font-medium text-slate-400 leading-normal mt-1">
-                  {selectedGameMode === 'showdown' 
-                    ? "10-player battle royale to the death. Last brawler standing wins!" 
-                    : "Red vs Blue fight to the death! Respawn allowed. First team to 20 kills wins!"}
-                </p>
               </div>
 
               {/* Map Selector */}
@@ -2612,7 +2921,7 @@ export default function App() {
                     setSelectedMap(e.target.value);
                     playAudio('shoot');
                   }}
-                  className="bg-slate-950 text-white font-black text-xs sm:text-sm border border-slate-850 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer w-full py-2 px-2.5 rounded-xl mb-2"
+                  className="bg-slate-950 text-white font-black text-xs sm:text-sm border border-slate-800 focus:outline-none focus:ring-1 focus:ring-indigo-500 cursor-pointer w-full py-2 px-2.5 rounded-xl"
                 >
                   <option value="Random Map" className="bg-slate-900 text-white font-black">🎲 Random Map</option>
                   <option value="Classic Showdown" className="bg-slate-900 text-white font-black">🏜️ Classic Showdown</option>
@@ -2620,22 +2929,6 @@ export default function App() {
                   <option value="Cavern Churn" className="bg-slate-900 text-white font-black">⛰️ Cavern Churn</option>
                   <option value="Double Trouble" className="bg-slate-900 text-white font-black">⚔️ Double Trouble</option>
                 </select>
-
-                {/* Map Preview Badge */}
-                {(() => {
-                  const info = getMapDescription(selectedMap);
-                  return (
-                    <div className={`p-2.5 rounded-xl border bg-gradient-to-br ${info.bg} flex flex-col gap-1 transition-all duration-300`}>
-                      <div className="flex items-center gap-1.5 justify-between">
-                        <span className="text-[9px] font-black tracking-widest uppercase">{info.label}</span>
-                        <span className="text-sm">{info.icon}</span>
-                      </div>
-                      <p className="text-[10px] font-medium text-slate-200 leading-normal">
-                        {info.desc}
-                      </p>
-                    </div>
-                  );
-                })()}
               </div>
 
               {/* Giant BRAWL Play Button with Auto Matchmaking / Bot Fallback */}
@@ -3448,6 +3741,66 @@ export default function App() {
                 )}
               </div>
 
+              {/* SECTION 5: SKINS */}
+              {SKIN_DATA[selectedBrawlerId] && (
+                <div>
+                  <h3 className="text-xs sm:text-sm font-black text-pink-400 uppercase tracking-widest mb-3 flex items-center gap-1.5">
+                    <span className="w-2.5 h-2.5 rounded-full bg-pink-500 animate-pulse"></span>
+                    ✨ Brawler Skins & Cosmetics
+                  </h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+                    {Object.keys(SKIN_DATA[selectedBrawlerId]).map(skinId => {
+                      const skin = SKIN_DATA[selectedBrawlerId][skinId];
+                      const fullSkinKey = `${selectedBrawlerId}_${skinId}`;
+                      const isUnlocked = skinId === 'default' || unlockedSkins.includes(fullSkinKey);
+                      const isSelected = (activeBrawlerState.selectedSkin || 'default') === skinId;
+
+                      return (
+                        <div
+                          key={skinId}
+                          className={`p-3 bg-slate-950/40 border-2 rounded-2xl flex items-center gap-3 transition-all ${
+                            isSelected ? 'border-pink-500 bg-pink-950/20' : 'border-slate-800 hover:border-slate-700'
+                          }`}
+                        >
+                          <div className="w-12 h-12 bg-slate-900 rounded-xl p-1 flex items-center justify-center shrink-0 border border-slate-800">
+                            <div
+                              className="w-full h-full"
+                              dangerouslySetInnerHTML={{ __html: getBrawlerSVG(selectedBrawlerId, skinId) }}
+                            />
+                          </div>
+                          <div className="flex-1 min-w-0 flex flex-col gap-1">
+                            <h4 className="font-bold text-xs text-slate-100 capitalize truncate">{skinId.replace('_', ' ')}</h4>
+                            {isUnlocked ? (
+                              <button
+                                onClick={() => {
+                                  selectSkin(selectedBrawlerId, skinId);
+                                  playAudio('shoot');
+                                }}
+                                className={`text-[9px] font-black py-1 px-2.5 rounded-lg border-b-2 transition-all w-full uppercase ${
+                                  isSelected
+                                    ? 'bg-slate-800 border-slate-950 text-pink-400 cursor-default'
+                                    : 'bg-pink-600 hover:bg-pink-500 text-white border-pink-800 active:border-b-0'
+                                }`}
+                              >
+                                {isSelected ? 'EQUIPPED' : 'EQUIP'}
+                              </button>
+                            ) : (
+                              <button
+                                onClick={() => buySkin(selectedBrawlerId, skinId, skin.cost || 150)}
+                                disabled={coins < (skin.cost || 150)}
+                                className="w-full bg-amber-500 hover:bg-amber-400 disabled:opacity-50 text-slate-950 font-black text-[9px] py-1 px-2 rounded-lg border-b-2 border-amber-800 active:border-b-0 uppercase"
+                              >
+                                BUY: 🪙{skin.cost || 150}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
             </div>
 
             {/* Footer buttons */}
@@ -3550,7 +3903,7 @@ export default function App() {
                           disabled={coins < unlockCost}
                           className="w-full bg-gradient-to-r from-emerald-600 to-green-600 hover:from-emerald-500 hover:to-green-500 disabled:opacity-50 disabled:from-slate-800 disabled:to-slate-800 font-black text-xs py-2 rounded-xl border-b-4 border-emerald-800 active:border-b-0 active:translate-y-[4px] transition-all flex items-center justify-center gap-1"
                         >
-                          LOCK: {unlockCost} Coins
+                          UNLOCK: {unlockCost} Coins
                         </button>
                       )}
                     </div>
@@ -3986,6 +4339,56 @@ export default function App() {
                     </div>
                   </div>
 
+                  {/* Firebase Cloud Save Card */}
+                  <div className="bg-gradient-to-r from-amber-950/40 via-slate-900 to-indigo-950/40 border-2 border-amber-500/50 p-4 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-xl">
+                    <div className="flex items-center gap-3">
+                      <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 text-2xl shrink-0">
+                        🔥
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h5 className="font-mono font-black text-white text-sm uppercase">FIREBASE CLOUD SAVE</h5>
+                          {fbUser && (
+                            <span className="text-[9px] bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 font-black px-2 py-0.5 rounded-full uppercase">
+                              CONNECTED ({cloudSyncStatus === 'syncing' ? 'Syncing...' : 'Synced'})
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-slate-300 font-medium mt-0.5">
+                          {fbUser
+                            ? `Authenticated as ${fbUser.displayName || fbUser.email || 'Anonymous User'}. Trophies, coins, buffies, and progress are saved in Firestore!`
+                            : "Connect Firebase Authentication & Firestore to automatically backup your progress across sessions and devices!"}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!fbUser ? (
+                        <>
+                          <button
+                            onClick={handleGoogleSignIn}
+                            className="bg-white hover:bg-slate-100 text-slate-900 font-black text-xs px-4 py-2.5 rounded-xl border border-slate-300 shadow flex items-center gap-2 cursor-pointer"
+                          >
+                            <span>🌐</span> Sign in Google
+                          </button>
+                          <button
+                            onClick={handleAnonymousSignIn}
+                            className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs px-4 py-2.5 rounded-xl border-b-2 border-amber-700 shadow cursor-pointer"
+                          >
+                            ⚡ Enable Cloud
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          onClick={handleFirebaseSignOut}
+                          className="bg-rose-600 hover:bg-rose-500 text-white font-black text-xs px-4 py-2.5 rounded-xl shadow cursor-pointer"
+                        >
+                          Sign Out Firebase
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
                   {/* Lifetime Statistics Panel */}
                   <div className="flex flex-col gap-2.5">
                     <h5 className="font-mono font-black text-slate-300 text-xs tracking-wider uppercase">LIFETIME BRAWL STATS</h5>
@@ -4276,6 +4679,282 @@ export default function App() {
                 CANCEL MATCHMAKING
               </button>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* BUFFY SHOP & COMPANIONS MODAL */}
+      {/* ========================================================= */}
+      {showBuffyShop && (
+        <div className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-950 border-2 border-amber-500/50 rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-[0_0_50px_rgba(245,158,11,0.2)] overflow-hidden">
+            {/* Modal Header */}
+            <div className="p-6 border-b border-slate-800/80 flex items-center justify-between shrink-0 bg-slate-900/80">
+              <div className="flex items-center gap-3">
+                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 text-2xl shadow">
+                  ✨
+                </div>
+                <div>
+                  <h2 className="text-2xl font-black text-white tracking-wide uppercase flex items-center gap-2">
+                    BUFFY SHOP & THEME COMPANIONS
+                  </h2>
+                  <p className="text-xs font-semibold text-amber-300/80">
+                    Pull theme Buffies to gain HP, Damage, Speed & Gadget boosts in combat!
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => { setShowBuffyShop(false); setPulledBuffy(null); }}
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-all"
+              >
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            {/* Modal Body */}
+            <div className="p-6 overflow-y-auto flex-1 space-y-6">
+              {/* Currency & Gacha pull hero panel */}
+              <div className="bg-slate-900/90 border-2 border-amber-500/30 rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl relative overflow-hidden">
+                <div className="flex flex-col gap-2 max-w-md">
+                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20 self-start">
+                    GACHA THEME DRAW (2,000 COINS & 2,000 PP)
+                  </span>
+                  <h3 className="text-xl font-black text-white">Pull Random Buffy Companion</h3>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    Unlocks a random Buffy companion from your selected theme! Unlocked Buffies grant balanced combat boosts to HP, Damage, Speed, and Gadget charges. Duplicate draws refund 1,000 Coins!
+                  </p>
+                  <div className="flex items-center gap-4 mt-1">
+                    <span className="text-xs font-black text-yellow-400 bg-yellow-500/10 px-3 py-1.5 rounded-xl border border-yellow-500/30">
+                      🪙 Coins: {coins} / 2,000
+                    </span>
+                    <span className="text-xs font-black text-purple-400 bg-purple-500/10 px-3 py-1.5 rounded-xl border border-purple-500/30">
+                      🟣 Power Points: {powerPoints} / 2,000
+                    </span>
+                  </div>
+                </div>
+
+                {/* Pull Button */}
+                <button
+                  onClick={handlePullBuffy}
+                  disabled={coins < 2000 || powerPoints < 2000 || isPullingBuffy}
+                  className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-sm uppercase px-8 py-4 rounded-2xl shadow-xl border-b-4 border-amber-800 active:border-b-0 active:translate-y-[4px] transition-all flex flex-col items-center gap-1 shrink-0 cursor-pointer"
+                >
+                  <div className="flex items-center gap-2 text-base">
+                    <Sparkles className={`w-5 h-5 ${isPullingBuffy ? 'animate-spin' : ''}`} />
+                    {isPullingBuffy ? 'PULLING BUFFY...' : 'PULL BUFFY (2K COINS + 2K PP)'}
+                  </div>
+                  <span className="text-[10px] font-extrabold text-slate-900/80">3 BRAWLERS PER THEME</span>
+                </button>
+              </div>
+
+              {/* PULLED RESULT MODAL CARD */}
+              {pulledBuffy && (
+                <div className="bg-gradient-to-b from-amber-950/80 to-purple-950/80 border-2 border-amber-400 rounded-3xl p-6 flex flex-col items-center text-center gap-4 animate-bounce shadow-[0_0_30px_rgba(245,158,11,0.3)]">
+                  <div className="w-20 h-20 rounded-2xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-4xl shadow-inner">
+                    {pulledBuffy.icon}
+                  </div>
+                  <div>
+                    <span className="text-[10px] font-black uppercase tracking-widest text-amber-300 bg-amber-500/20 px-3 py-1 rounded-full">
+                      THEME: {pulledBuffy.themeName.toUpperCase()}
+                    </span>
+                    <h3 className="text-2xl font-black text-white mt-2">{pulledBuffy.name}</h3>
+                    <p className="text-xs text-amber-200 mt-1">{pulledBuffy.description}</p>
+                    <p className="text-xs text-slate-300 font-bold mt-1">Featured Brawler: <span className="text-amber-400 capitalize">{pulledBuffy.brawlerId}</span></p>
+                  </div>
+                  <div className="flex items-center gap-3 bg-slate-950/60 p-3 rounded-2xl border border-amber-500/30 text-xs font-bold text-slate-200">
+                    <span>❤️ +{pulledBuffy.hpBonusPercent}% HP</span>
+                    <span>⚔️ +{pulledBuffy.damageBonusPercent}% DMG</span>
+                    <span>⚡ +{pulledBuffy.speedBonusPercent}% SPD</span>
+                    <span>🟢 +1 GADGET</span>
+                  </div>
+                  <button
+                    onClick={() => {
+                      setEquippedBuffy(pulledBuffy.id);
+                      setPulledBuffy(null);
+                      playAudio('power_up');
+                    }}
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase px-6 py-2.5 rounded-xl shadow border-b-2 border-amber-700 cursor-pointer"
+                  >
+                    EQUIP THIS BUFFY
+                  </button>
+                </div>
+              )}
+
+              {/* Theme tabs */}
+              <div className="flex items-center gap-2 overflow-x-auto pb-2">
+                <button
+                  onClick={() => setSelectedThemeTab('all')}
+                  className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-all shrink-0 cursor-pointer ${
+                    selectedThemeTab === 'all'
+                      ? 'bg-amber-500 text-slate-950 shadow-md'
+                      : 'bg-slate-800 text-slate-400 hover:text-white'
+                  }`}
+                >
+                  All Themes ({ALL_BUFFIES.length})
+                </button>
+                {BUFFY_THEMES.map(theme => (
+                  <button
+                    key={theme.id}
+                    onClick={() => setSelectedThemeTab(theme.id)}
+                    className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-all shrink-0 cursor-pointer flex items-center gap-1.5 ${
+                      selectedThemeTab === theme.id
+                        ? 'bg-amber-500 text-slate-950 shadow-md'
+                        : 'bg-slate-800 text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    <span>{theme.icon}</span> {theme.name}
+                  </button>
+                ))}
+              </div>
+
+              {/* Buffies Grid */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                {(selectedThemeTab === 'all' ? ALL_BUFFIES : ALL_BUFFIES.filter(b => b.themeId === selectedThemeTab)).map(buffy => {
+                  const isUnlocked = unlockedBuffies.includes(buffy.id);
+                  const isEquipped = equippedBuffy === buffy.id;
+
+                  return (
+                    <div
+                      key={buffy.id}
+                      className={`p-4 rounded-2xl border-2 flex flex-col justify-between gap-3 transition-all ${
+                        isEquipped
+                          ? 'bg-gradient-to-b from-amber-950/60 to-slate-900 border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
+                          : isUnlocked
+                          ? 'bg-slate-900/80 border-indigo-500/40 hover:border-indigo-400'
+                          : 'bg-slate-950/40 border-slate-800 opacity-60'
+                      }`}
+                    >
+                      <div className="flex items-start gap-3">
+                        <div className="w-12 h-12 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-2xl shrink-0">
+                          {buffy.icon}
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <div className="flex items-center justify-between">
+                            <span className="text-[9px] font-black uppercase text-amber-400 tracking-wider">
+                              {buffy.themeName}
+                            </span>
+                            {isEquipped && (
+                              <span className="text-[8px] font-black uppercase bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded">
+                                EQUIPPED
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="font-extrabold text-sm text-white truncate">{buffy.name}</h4>
+                          <p className="text-[10px] text-slate-400 font-medium line-clamp-2 mt-0.5">{buffy.description}</p>
+                          <p className="text-[10px] text-indigo-300 font-bold mt-1">
+                            Brawler: <span className="capitalize">{buffy.brawlerId}</span>
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-between bg-slate-950/60 p-2 rounded-xl border border-slate-800 text-[10px] font-bold text-slate-300">
+                        <span>❤️ +{buffy.hpBonusPercent}% HP</span>
+                        <span>⚔️ +{buffy.damageBonusPercent}% DMG</span>
+                        <span>⚡ +{buffy.speedBonusPercent}% SPD</span>
+                      </div>
+
+                      {isUnlocked ? (
+                        <button
+                          onClick={() => {
+                            setEquippedBuffy(isEquipped ? '' : buffy.id);
+                            playAudio('power_up');
+                          }}
+                          className={`w-full font-black text-xs py-2 rounded-xl border-b-2 uppercase transition-all ${
+                            isEquipped
+                              ? 'bg-slate-800 text-amber-400 border-slate-950 hover:bg-slate-700'
+                              : 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-700'
+                          }`}
+                        >
+                          {isEquipped ? 'UNEQUIP BUFFY' : 'EQUIP BUFFY'}
+                        </button>
+                      ) : (
+                        <div className="w-full text-center py-2 bg-slate-800/50 rounded-xl text-[10px] font-extrabold text-slate-500 uppercase border border-slate-800">
+                          🔒 LOCKED (PULL IN SHOP TO UNLOCK)
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Modal Footer */}
+            <div className="p-4 border-t border-slate-800/80 bg-slate-900/80 flex justify-end">
+              <button
+                onClick={() => { setShowBuffyShop(false); setPulledBuffy(null); }}
+                className="bg-indigo-600 hover:bg-indigo-500 text-white font-black text-xs uppercase px-6 py-2.5 rounded-xl shadow transition-all cursor-pointer"
+              >
+                Close Buffy Shop
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ========================================================= */}
+      {/* PRESTIGE CONFIRMATION MODAL */}
+      {/* ========================================================= */}
+      {showPrestigeModal && (
+        <div className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
+          <div className="bg-gradient-to-b from-slate-900 via-rose-950 to-slate-950 border-2 border-amber-400/60 rounded-3xl max-w-lg w-full p-6 flex flex-col gap-6 shadow-[0_0_50px_rgba(244,63,94,0.3)]">
+            <div className="flex items-center justify-between border-b border-slate-800 pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-2xl bg-amber-500/20 border border-amber-400 flex items-center justify-center text-amber-300 text-xl font-black">
+                  ⭐
+                </div>
+                <div>
+                  <h3 className="text-xl font-black text-white uppercase">PRESTIGE SYSTEM</h3>
+                  <p className="text-xs font-bold text-amber-300">CURRENT LEVEL: P{prestigeLevel}</p>
+                </div>
+              </div>
+              <button onClick={() => setShowPrestigeModal(false)} className="text-slate-400 hover:text-white">
+                <X className="w-6 h-6" />
+              </button>
+            </div>
+
+            <div className="space-y-4">
+              <div className="bg-slate-900/90 border border-slate-800 p-4 rounded-2xl space-y-2">
+                <div className="flex justify-between text-xs font-bold">
+                  <span className="text-slate-400 uppercase">Trophies Required:</span>
+                  <span className="text-amber-400 font-black">{totalTrophies} / 100</span>
+                </div>
+                <div className="w-full h-3 bg-slate-950 rounded-full overflow-hidden border border-slate-800">
+                  <div
+                    className="h-full bg-gradient-to-r from-amber-500 to-rose-500 transition-all duration-300"
+                    style={{ width: `${Math.min(100, (totalTrophies / 100) * 100)}%` }}
+                  />
+                </div>
+              </div>
+
+              <div className="bg-rose-950/40 border border-rose-500/40 p-4 rounded-2xl space-y-2">
+                <h4 className="text-xs font-black text-rose-300 uppercase flex items-center gap-1.5">
+                  <span>⚠️</span> PRESTIGE HARDCORE RULES:
+                </h4>
+                <ul className="text-xs text-slate-300 space-y-1.5 list-disc list-inside font-medium">
+                  <li>Resets all brawler trophies to 0 upon prestiging.</li>
+                  <li>Advances your Prestige Rank to <strong className="text-amber-300">P{prestigeLevel + 1}</strong>!</li>
+                  <li><strong className="text-rose-400">HARDCORE MATCHES:</strong> You gain fewer trophies on victory and lose significantly more trophies on defeat!</li>
+                  <li>Keeps all unlocked brawlers, coins, power points, skins, and buffies!</li>
+                </ul>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-3">
+              <button
+                onClick={() => setShowPrestigeModal(false)}
+                className="flex-1 bg-slate-800 hover:bg-slate-700 text-slate-300 font-black text-xs py-3.5 rounded-2xl uppercase transition-all cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handlePrestige}
+                disabled={totalTrophies < 100 && prestigeLevel === 0}
+                className="flex-1 bg-gradient-to-r from-amber-500 to-rose-600 hover:from-amber-400 hover:to-rose-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-xs py-3.5 rounded-2xl border-b-4 border-rose-800 uppercase shadow-lg transition-all cursor-pointer"
+              >
+                PRESTIGE TO P{prestigeLevel + 1}
+              </button>
+            </div>
           </div>
         </div>
       )}
@@ -5408,10 +6087,10 @@ class GameEngine {
       
       const loadout = BRAWLER_LOADOUTS[rId];
       if (loadout) {
-        if (loadout.gadgets.length > 0) {
+        if (loadout.gadgets && loadout.gadgets.length > 0) {
           botCharacter.selectedGadget = loadout.gadgets[Math.floor(Math.random() * loadout.gadgets.length)].id;
         }
-        if (loadout.starPowers.length > 0) {
+        if (loadout.starPowers && loadout.starPowers.length > 0) {
           botCharacter.selectedStarPower = loadout.starPowers[Math.floor(Math.random() * loadout.starPowers.length)].id;
         }
       }
@@ -5808,10 +6487,10 @@ class GameEngine {
 
         player.isMoving = true;
         
-        // Face the aiming direction if currently aiming, otherwise face movement direction
+        // Face the aiming direction if currently actively aiming or touch aiming, otherwise face movement direction
         if (this.touchAimVector.active) {
           player.facingAngle = Math.atan2(this.touchAimVector.y, this.touchAimVector.x);
-        } else if (this.mouseAim.active) {
+        } else if ((this.isAimingBase || this.isAimingSuper) && this.mouseAim.active) {
           const px = this.canvas.width / 2;
           const py = this.canvas.height / 2;
           player.facingAngle = Math.atan2(this.mouseAim.y - py, this.mouseAim.x - px);
@@ -5820,9 +6499,13 @@ class GameEngine {
         }
       } else {
         player.isMoving = false;
-        // Keep facing active touch aim direction even if player is static
+        // Keep facing active aim direction when actively aiming
         if (this.touchAimVector.active) {
           player.facingAngle = Math.atan2(this.touchAimVector.y, this.touchAimVector.x);
+        } else if ((this.isAimingBase || this.isAimingSuper) && this.mouseAim.active) {
+          const px = this.canvas.width / 2;
+          const py = this.canvas.height / 2;
+          player.facingAngle = Math.atan2(this.mouseAim.y - py, this.mouseAim.x - px);
         }
       }
     }

@@ -1,0 +1,22 @@
+{
+  "entities": {
+    "users": {
+      "title": "Users",
+      "description": "User profiles and brawl progress",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "coins": { "type": "number" },
+        "powerPoints": { "type": "number" },
+        "totalTrophies": { "type": "number" },
+        "prestigeLevel": { "type": "number" },
+        "unlockedBuffies": { "type": "array" },
+        "equippedBuffy": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["uid"]
+    }
+  }
+}

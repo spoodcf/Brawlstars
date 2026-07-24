@@ -1,6 +1,6 @@
 {
-  "name": "Remix: Remix: Brawl Stars",
-  "description": "An offline, high-performance tactical 2D Battle Royale shooter featuring real-time combat, various legendary brawlers, dynamic abilities, crowd control utility, and custom skins.",
+  "name": "Brawl Stars",
+  "description": "An offline, high-performance tactical 2D Battle Royale shooter featuring real-time combat, legendary brawlers, dynamic abilities, crowd control utility, custom skins, hypercharges, Starr Drops, and game modes.",
   "requestFramePermissions": [],
   "majorCapabilities": [
     "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
