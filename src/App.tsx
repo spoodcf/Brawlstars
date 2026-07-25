@@ -42,6 +42,72 @@ interface Quest {
   completed: boolean;
 }
 
+export class MultiplayerClient {
+  public playerId: string | null = null;
+  public roomId: string | null = null;
+  public role: string | null = null;
+  private lastMsgId: number = 0;
+  private pollInterval: any = null;
+  public onMessage: ((data: any) => void) | null = null;
+
+  public async send(data: any) {
+    if (!this.roomId || !this.playerId) return;
+    try {
+      await fetch('/api/multiplayer/room/send', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ roomId: this.roomId, playerId: this.playerId, event: data })
+      });
+    } catch (e) {
+      console.error('[HTTP MULTIPLAYER] Send error:', e);
+    }
+  }
+
+  public startPolling(roomId: string, playerId: string) {
+    this.roomId = roomId;
+    this.playerId = playerId;
+    this.lastMsgId = 0;
+    this.stopPolling();
+
+    this.pollInterval = setInterval(async () => {
+      if (!this.roomId || !this.playerId) return;
+      try {
+        const res = await fetch('/api/multiplayer/room/poll', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roomId: this.roomId, playerId: this.playerId, lastMsgId: this.lastMsgId })
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.events && Array.isArray(data.events)) {
+          for (const ev of data.events) {
+            this.lastMsgId = Math.max(this.lastMsgId, ev.id);
+            if (this.onMessage) {
+              this.onMessage(ev);
+            }
+          }
+        }
+      } catch (e) {
+        // ignore fetch error
+      }
+    }, 150);
+  }
+
+  public stopPolling() {
+    if (this.pollInterval) {
+      clearInterval(this.pollInterval);
+      this.pollInterval = null;
+    }
+  }
+
+  public close() {
+    this.stopPolling();
+    this.roomId = null;
+    this.playerId = null;
+    this.onMessage = null;
+  }
+}
+
 export function getMasteryInfo(points: number = 0) {
   const rankNames = [
     'Wood', 
@@ -957,8 +1023,10 @@ export default function App() {
   const [showQuestsModal, setShowQuestsModal] = useState<boolean>(false);
 
   // --- MULTIPLAYER STATES & ACTIONS ---
-  const [multiplayerSocket, setMultiplayerSocket] = useState<WebSocket | null>(null);
-  const activeSocketRef = useRef<WebSocket | null>(null);
+  const [multiplayerClient, setMultiplayerClient] = useState<MultiplayerClient | null>(null);
+  const [multiplayerPlayerId, setMultiplayerPlayerId] = useState<string | null>(null);
+  const queueTimerRef = useRef<any>(null);
+  const readyCheckTimerRef = useRef<any>(null);
   const [multiplayerRoomId, setMultiplayerRoomId] = useState<string | null>(null);
   const [multiplayerRole, setMultiplayerRole] = useState<string | null>(null);
   const [multiplayerOpponent, setMultiplayerOpponent] = useState<any | null>(null);
@@ -969,7 +1037,7 @@ export default function App() {
   const [queueCount, setQueueCount] = useState<number>(0);
   const [queueCountdown, setQueueCountdown] = useState<number>(15);
 
-  const startMultiplayerQueue = () => {
+  const startMultiplayerQueue = async () => {
     if (!currentUser) return;
     
     setIsQueuing(true);
@@ -977,114 +1045,138 @@ export default function App() {
     setQueueCount(1);
     setQueueCountdown(15);
     
-    const wsProtocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const wsUrl = `${wsProtocol}//${window.location.host}/ws`;
-    console.log(`[WS CLIENT] Connecting to: ${wsUrl}`);
-    const ws = new WebSocket(wsUrl);
-    activeSocketRef.current = ws;
-    
-    ws.onopen = () => {
-      if (activeSocketRef.current !== ws) return;
-      
-      const activeState = getBrawlerState(selectedBrawlerId);
-      const activeGadget = (activeState.level >= 7 && activeState.selectedGadget && activeState.unlockedGadgets?.includes(activeState.selectedGadget)) ? activeState.selectedGadget : '';
-      const activeStarPower = (activeState.level >= 9 && activeState.selectedStarPower && activeState.unlockedStarPowers?.includes(activeState.selectedStarPower)) ? activeState.selectedStarPower : '';
-      const activeGears = (activeState.level >= 10 && activeState.selectedGears) ? activeState.selectedGears.filter(gId => activeState.unlockedGears?.includes(gId)) : [];
-      const activeHypercharge = !!(activeState.level >= 11 && activeState.hyperchargeUnlocked);
+    const activeState = getBrawlerState(selectedBrawlerId);
+    const activeGadget = (activeState.level >= 7 && activeState.selectedGadget && activeState.unlockedGadgets?.includes(activeState.selectedGadget)) ? activeState.selectedGadget : '';
+    const activeStarPower = (activeState.level >= 9 && activeState.selectedStarPower && activeState.unlockedStarPowers?.includes(activeState.selectedStarPower)) ? activeState.selectedStarPower : '';
+    const activeGears = (activeState.level >= 10 && activeState.selectedGears) ? activeState.selectedGears.filter(gId => activeState.unlockedGears?.includes(gId)) : [];
+    const activeHypercharge = !!(activeState.level >= 11 && activeState.hyperchargeUnlocked);
 
-      ws.send(JSON.stringify({
-        type: 'join_queue',
-        username: currentUser.username,
-        brawlerId: selectedBrawlerId,
-        level: activeState.level,
-        skinId: activeState.selectedSkin || 'default',
-        gadget: activeGadget,
-        starPower: activeStarPower,
-        gears: activeGears,
-        hypercharge: activeHypercharge
-      }));
-    };
-    
-    ws.onmessage = (event) => {
-      if (activeSocketRef.current !== ws) return;
-      
-      try {
-        const data = JSON.parse(event.data);
-        if (data.type === 'queue_update') {
-          setQueueCount(data.count);
-          if (data.countdown !== undefined) {
-            setQueueCountdown(data.countdown);
+    try {
+      const res = await fetch('/api/multiplayer/queue/join', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          username: currentUser.username,
+          brawlerId: selectedBrawlerId,
+          level: activeState.level,
+          skinId: activeState.selectedSkin || 'default',
+          gadget: activeGadget,
+          starPower: activeStarPower,
+          gears: activeGears,
+          hypercharge: activeHypercharge
+        })
+      });
+      const data = await res.json();
+      const pId = data.playerId;
+      setMultiplayerPlayerId(pId);
+      setQueueCount(data.queueCount || 1);
+      setQueueCountdown(data.countdown || 15);
+
+      if (queueTimerRef.current) clearInterval(queueTimerRef.current);
+      queueTimerRef.current = setInterval(async () => {
+        try {
+          const qRes = await fetch('/api/multiplayer/queue/poll', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ playerId: pId })
+          });
+          const qData = await qRes.json();
+          if (qData.matched) {
+            if (queueTimerRef.current) {
+              clearInterval(queueTimerRef.current);
+              queueTimerRef.current = null;
+            }
+
+            setMultiplayerRoomId(qData.roomId);
+            setMultiplayerRole(qData.role);
+            setMultiplayerOpponent(qData.opponents && qData.opponents.length > 0 ? qData.opponents[0] : null);
+            setMultiplayerOpponents(qData.opponents || []);
+            setMultiplayerSeed(qData.seed);
+            setIsMatchFound(true);
+
+            const client = new MultiplayerClient();
+            client.startPolling(qData.roomId, pId);
+            setMultiplayerClient(client);
+
+            const names = qData.opponents ? qData.opponents.map((o: any) => o.username).join(', ') : 'Challengers';
+            addToast("⚔️ Lobby Connected!", `Players in lobby: ${names}! Prepare to fight!`);
+
+            // Signal ready
+            await fetch('/api/multiplayer/room/ready', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ roomId: qData.roomId, playerId: pId })
+            });
+
+            if (readyCheckTimerRef.current) clearInterval(readyCheckTimerRef.current);
+            readyCheckTimerRef.current = setInterval(async () => {
+              try {
+                const checkRes = await fetch('/api/multiplayer/room/ready', {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({ roomId: qData.roomId, playerId: pId })
+                });
+                const checkData = await checkRes.json();
+                if (checkData.allReady) {
+                  clearInterval(readyCheckTimerRef.current);
+                  readyCheckTimerRef.current = null;
+                  setActiveMap(checkData.mapName || 'Feast or Famine');
+                  setGameState('playing');
+                  setPlacement(10);
+                  setEarnedCoins(0);
+                  setEarnedPP(0);
+                  setEarnedTrophies(0);
+                  setKillCount(0);
+                  setIsQueuing(false);
+                  setIsMatchFound(false);
+                  playAudio('super');
+                }
+              } catch (e) {
+                console.error("Ready check error:", e);
+              }
+            }, 500);
+
+          } else {
+            setQueueCount(qData.queueCount || 1);
+            if (qData.countdown !== undefined) setQueueCountdown(qData.countdown);
           }
-        } else if (data.type === 'queue_left') {
-          if (activeSocketRef.current === ws) {
-            activeSocketRef.current = null;
-          }
-          setIsQueuing(false);
-          setIsMatchFound(false);
-          ws.close();
-        } else if (data.type === 'match_found') {
-          setMultiplayerRoomId(data.roomId);
-          setMultiplayerRole(data.role);
-          setMultiplayerOpponent(data.opponents && data.opponents.length > 0 ? data.opponents[0] : (data.opponent || null));
-          setMultiplayerOpponents(data.opponents || (data.opponent ? [data.opponent] : []));
-          setMultiplayerSeed(data.seed);
-          setIsMatchFound(true);
-          
-          const names = data.opponents ? data.opponents.map((o: any) => o.username).join(', ') : (data.opponent ? data.opponent.username : 'Challengers');
-          addToast("⚔️ Lobby Connected!", `Players in lobby: ${names}! Prepare to fight!`);
-          ws.send(JSON.stringify({ type: 'game_ready' }));
-        } else if (data.type === 'start_game') {
-          setActiveMap(data.mapName || 'Feast or Famine');
-          setGameState('playing');
-          setPlacement(10);
-          setEarnedCoins(0);
-          setEarnedPP(0);
-          setEarnedTrophies(0);
-          setKillCount(0);
-          setIsQueuing(false);
-          setIsMatchFound(false);
-          playAudio('super');
+        } catch (e) {
+          console.error("Queue polling error:", e);
         }
-      } catch (err) {
-        console.error('WebSocket message parsing error:', err);
-      }
-    };
-    
-    ws.onclose = () => {
-      if (activeSocketRef.current === ws) {
-        activeSocketRef.current = null;
-      }
+      }, 800);
+
+    } catch (e) {
+      console.error("Join queue error:", e);
       setIsQueuing(false);
       setIsMatchFound(false);
-      setMultiplayerSocket(null);
-    };
-    
-    ws.onerror = (err) => {
-      console.error('[WS CLIENT] Connection error:', err);
-      if (activeSocketRef.current === ws) {
-        activeSocketRef.current = null;
-        setIsQueuing(false);
-        setIsMatchFound(false);
-        setMultiplayerSocket(null);
-        addToast("🤖 Playing Offline", "Matchmaking server connection issue. Loading training bots!");
-        startMatch();
-      }
-    };
-    
-    setMultiplayerSocket(ws);
+      addToast("🤖 Playing Offline", "Matchmaking server connection issue. Loading training bots!");
+      startMatch();
+    }
   };
 
   const cancelMultiplayerQueue = () => {
-    activeSocketRef.current = null;
-    if (multiplayerSocket && multiplayerSocket.readyState === WebSocket.OPEN) {
-      multiplayerSocket.send(JSON.stringify({ type: 'leave_queue' }));
+    if (queueTimerRef.current) {
+      clearInterval(queueTimerRef.current);
+      queueTimerRef.current = null;
+    }
+    if (readyCheckTimerRef.current) {
+      clearInterval(readyCheckTimerRef.current);
+      readyCheckTimerRef.current = null;
+    }
+    if (multiplayerPlayerId) {
+      fetch('/api/multiplayer/queue/leave', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ playerId: multiplayerPlayerId })
+      }).catch(() => {});
+    }
+    if (multiplayerClient) {
+      multiplayerClient.close();
+      setMultiplayerClient(null);
     }
     setIsQueuing(false);
     setIsMatchFound(false);
-    if (multiplayerSocket) {
-      multiplayerSocket.close();
-      setMultiplayerSocket(null);
-    }
+    setMultiplayerPlayerId(null);
   };
 
   useEffect(() => {
@@ -1094,26 +1186,11 @@ export default function App() {
     const intervalId = setInterval(() => {
       setQueueCountdown(prev => {
         if (prev <= 1) {
-          // If the WebSocket is connected and open, the server is running and will trigger the match.
-          // We should NOT abort the queue and force offline bots locally.
-          if (multiplayerSocket && multiplayerSocket.readyState === WebSocket.OPEN) {
-            clearInterval(intervalId);
+          clearInterval(intervalId);
+          if (multiplayerClient) {
             return 0;
           }
-
-          clearInterval(intervalId);
-          
-          // Cancel queue
-          if (multiplayerSocket && multiplayerSocket.readyState === WebSocket.OPEN) {
-            multiplayerSocket.send(JSON.stringify({ type: 'leave_queue' }));
-          }
-          setIsQueuing(false);
-          setIsMatchFound(false);
-          if (multiplayerSocket) {
-            multiplayerSocket.close();
-            setMultiplayerSocket(null);
-          }
-          
+          cancelMultiplayerQueue();
           addToast("🤖 Training Bots Loaded", "No online challengers found. Loaded training bots!");
           startMatch();
           return 0;
@@ -1123,15 +1200,17 @@ export default function App() {
     }, 1000);
 
     return () => clearInterval(intervalId);
-  }, [isQueuing, isMatchFound, multiplayerSocket]);
+  }, [isQueuing, isMatchFound, multiplayerClient]);
 
   useEffect(() => {
     return () => {
-      if (multiplayerSocket) {
-        multiplayerSocket.close();
+      if (queueTimerRef.current) clearInterval(queueTimerRef.current);
+      if (readyCheckTimerRef.current) clearInterval(readyCheckTimerRef.current);
+      if (multiplayerClient) {
+        multiplayerClient.close();
       }
     };
-  }, [multiplayerSocket]);
+  }, [multiplayerClient]);
   
   // --- STARR DROP LOTTERY SYSTEM STATE ---
   const [showStarrDropModal, setShowStarrDropModal] = useState<boolean>(false);
@@ -2282,9 +2361,9 @@ export default function App() {
 
   // --- SYNC MATCH END BACK TO LOBBY ---
   const handleMatchEnd = (finalPlacement: number, finalKills: number, finalDamageDealt = 0, finalCubesCollected = 0) => {
-    if (multiplayerSocket) {
-      multiplayerSocket.close();
-      setMultiplayerSocket(null);
+    if (multiplayerClient) {
+      multiplayerClient.close();
+      setMultiplayerClient(null);
       setMultiplayerRoomId(null);
       setMultiplayerRole(null);
       setMultiplayerOpponent(null);
@@ -2491,7 +2570,7 @@ export default function App() {
       activeStarPower,
       activeGears,
       activeHyperchargeUnlocked,
-      multiplayerSocket,
+      multiplayerClient,
       multiplayerRoomId,
       multiplayerRole,
       multiplayerOpponents,
@@ -2509,7 +2588,7 @@ export default function App() {
         gameEngineRef.current = null;
       }
     };
-  }, [gameState, activeMap, selectedBrawlerId, multiplayerSocket, multiplayerRoomId, multiplayerRole, multiplayerOpponents, multiplayerSeed, selectedGameMode]);
+  }, [gameState, activeMap, selectedBrawlerId, multiplayerClient, multiplayerRoomId, multiplayerRole, multiplayerOpponents, multiplayerSeed, selectedGameMode]);
 
   // --- DETECT ACTIVE UI DATA ---
   const activeBrawler = BRAWLER_TEMPLATES[selectedBrawlerId];
@@ -5320,7 +5399,7 @@ class GameEngine {
   private equippedBuffies: BuffyInfo[];
 
   // Multiplayer Engine Hooks
-  private socket: WebSocket | null;
+  private client: MultiplayerClient | null;
   private roomId: string | null;
   private myRole: string | null;
   private opponentsInfo: any[];
@@ -5341,7 +5420,7 @@ class GameEngine {
     selectedStarPower: string = '',
     selectedGears: string[] = [],
     hyperchargeUnlocked: boolean = false,
-    socket: WebSocket | null = null,
+    client: MultiplayerClient | null = null,
     roomId: string | null = null,
     myRole: string | null = null,
     opponentsInfo: any[] = [],
@@ -5366,7 +5445,7 @@ class GameEngine {
     this.hyperchargeUnlocked = hyperchargeUnlocked;
     this.equippedBuffies = equippedBuffies;
 
-    this.socket = socket;
+    this.client = client;
     this.roomId = roomId;
     this.myRole = myRole;
     this.opponentsInfo = opponentsInfo;
@@ -5392,8 +5471,8 @@ class GameEngine {
     this.canvas.addEventListener('mouseup', this.handleMouseUp);
     this.canvas.addEventListener('contextmenu', this.handleContextMenu);
 
-    if (this.socket) {
-      this.socket.onmessage = this.handleSocketMessage;
+    if (this.client) {
+      this.client.onMessage = this.handleSocketMessage;
     }
   }
 
@@ -5406,16 +5485,15 @@ class GameEngine {
     this.canvas.removeEventListener('mouseup', this.handleMouseUp);
     this.canvas.removeEventListener('contextmenu', this.handleContextMenu);
 
-    if (this.socket) {
-      this.socket.onmessage = null;
+    if (this.client) {
+      this.client.onMessage = null;
     }
   }
 
   private handleResize = () => { this.resizeCanvas(); };
 
-  private handleSocketMessage = (event: MessageEvent) => {
+  private handleSocketMessage = (data: any) => {
     try {
-      const data = JSON.parse(event.data);
       if (data.type === 'sync_state') {
         const op = this.opponentsMap.get(data.role);
         if (op) {
@@ -5606,11 +5684,11 @@ class GameEngine {
     if (!player || player.hp <= 0 || player.stunTimer > 0) return;
     player.useGadget(this.world);
 
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({
+    if (this.client) {
+      this.client.send({
         type: 'trigger_action',
         action: 'gadget'
-      }));
+      });
     }
   }
 
@@ -5619,11 +5697,11 @@ class GameEngine {
     if (!player || player.hp <= 0 || player.stunTimer > 0) return;
     player.activateHypercharge(this.world);
 
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({
+    if (this.client) {
+      this.client.send({
         type: 'trigger_action',
         action: 'hypercharge'
-      }));
+      });
     }
   }
 
@@ -5634,12 +5712,12 @@ class GameEngine {
     player.activeEmoteTimer = 2500;
     this.playSound('power_up');
 
-    if (this.socket && this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({
+    if (this.client) {
+      this.client.send({
         type: 'trigger_action',
         action: 'emote',
         emote: emote
-      }));
+      });
     }
   }
 
@@ -5686,13 +5764,13 @@ class GameEngine {
     const template = BRAWLER_TEMPLATES[owner.id];
     if (!template) return;
 
-    if (owner === this.world.player && this.socket && this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify({
+    if (owner === this.world.player && this.client) {
+      this.client.send({
         type: 'trigger_action',
         action: 'shoot',
         angle: angle,
         isSuper: isSuper
-      }));
+      });
     }
 
     const missingBrawlers = ['mortis', 'piper', 'dynamike', 'frank', 'poco', 'tara', 'tick', 'amber'];
@@ -6304,7 +6382,7 @@ class GameEngine {
       playSound: (type) => { this.playSound(type); },
       playerStats: { damageDealt: 0, cubesCollected: 0, shotsFired: 0, shotsHit: 0 },
       addKillFeed: (attacker, victim, isGas) => { this.addKillFeedItem(attacker, victim, isGas); },
-      lowerGraphics: !!this.socket,
+      lowerGraphics: !!this.client,
       random: this.seed !== null ? new SeededRandom(this.seed) : undefined,
       gameMode: this.gameMode,
       blueScore: 0,
@@ -6660,9 +6738,9 @@ class GameEngine {
 
     // Broadcast our position & status to the multiplayer socket
     const player = this.world?.player;
-    if (player && this.socket && this.socket.readyState === WebSocket.OPEN && Date.now() - this.lastSyncTime > 40) {
+    if (player && this.client && Date.now() - this.lastSyncTime > 120) {
       this.lastSyncTime = Date.now();
-      this.socket.send(JSON.stringify({
+      this.client.send({
         type: 'sync_state',
         role: this.myRole,
         x: player.x,
@@ -6675,11 +6753,11 @@ class GameEngine {
         hypercharged: player.hyperActiveTimer > 0,
         activeEmote: player.activeEmote,
         activeEmoteTimer: player.activeEmoteTimer
-      }));
+      });
     }
 
-    // Host bot states synchronization (once every 1000ms)
-    if (this.world && (this.myRole === 'p1' || this.myRole === 'player1') && this.socket && this.socket.readyState === WebSocket.OPEN && Date.now() - this.lastBotSyncTime > 1000) {
+    // Host bot states synchronization (once every 1200ms)
+    if (this.world && (this.myRole === 'p1' || this.myRole === 'player1') && this.client && Date.now() - this.lastBotSyncTime > 1200) {
       this.lastBotSyncTime = Date.now();
       const botsData = this.world.bots.filter(b => !b.isOpponent).map(b => ({
         name: b.name,
@@ -6692,10 +6770,10 @@ class GameEngine {
         isMoving: b.isMoving,
         aiState: b.aiState
       }));
-      this.socket.send(JSON.stringify({
+      this.client.send({
         type: 'sync_bots',
         bots: botsData
-      }));
+      });
     }
 
     requestAnimationFrame(this.loop);
