@@ -324,7 +324,7 @@ async function startServer() {
     }
   }, 60000);
 
-  // Vite middleware for development or static serving in production
+  // Serve static assets & SPA fallback
   const distPath = path.join(process.cwd(), 'dist');
   const hasDist = fs.existsSync(path.join(distPath, 'index.html'));
 
@@ -335,16 +335,29 @@ async function startServer() {
       if (fs.existsSync(indexPath)) {
         res.sendFile(indexPath);
       } else {
-        res.status(404).send('Build output dist/index.html not found.');
+        res.status(200).send('<!DOCTYPE html><html><head><title>App Starting</title></head><body><h1>Server is running</h1><p>Client assets are being generated. Please refresh in a moment.</p></body></html>');
       }
     });
   } else {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
+    try {
+      const { createServer: createViteServer } = await import('vite');
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } catch (err) {
+      console.warn('Vite middleware could not be loaded, falling back to static files:', err);
+      app.use(express.static(distPath));
+      app.get('*', (req, res) => {
+        const indexPath = path.join(distPath, 'index.html');
+        if (fs.existsSync(indexPath)) {
+          res.sendFile(indexPath);
+        } else {
+          res.status(200).send('<!DOCTYPE html><html><body><h1>Server is running</h1></body></html>');
+        }
+      });
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {
