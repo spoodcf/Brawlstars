@@ -1584,6 +1584,7 @@ export class Character {
   burnTimer: number; bandAidUsed: boolean; bandAidCooldown: number; gadgetUses: number; gadgetCooldown: number;
   aiState: string; aiTimer: number; aiTarget: Character | any; aiDir: { x: number; y: number }; strafeDir: number;
   personality: string; skillTier: string; isSpider: boolean; isOpponent: boolean = false; opponentRole?: string;
+  targetX?: number; targetY?: number;
   random: SeededRandom;
 
   // Active Buffies (3 Concurrent Slots: Gadget, Star, Hyper)
@@ -3080,7 +3081,7 @@ export class Character {
         for (let i = 0; i < 6; i++) {
           setTimeout(() => {
             if (this.hp > 0) {
-              let spread = (Math.random() - 0.5) * 0.08;
+              let spread = ((this.random ? this.random.next() : Math.random()) - 0.5) * 0.08;
               let proj = new Projectile(this.x, this.y, angle + spread, this.bulletSpeed, Math.floor(this.getDamage() * 0.65), this.attackRange, this, 8);
               proj.is8BitLaser = true;
               world.projectiles.push(proj);
@@ -3096,7 +3097,7 @@ export class Character {
         world.triggerScreenShake(8);
         world.floatingTexts.push(new FloatingText(this.x, this.y - 30, "💸 CASH RETURN!", '#22c55e', 20));
         [-0.35, -0.18, 0, 0.18, 0.35].forEach(o => {
-          let note = new Projectile(this.x, this.y, angle + o, 16, Math.floor(this.getDamage() * 1.8), 350, this, 14, false, true);
+          let note = new Projectile(this.x, this.y, angle + o, 16, Math.floor(this.getDamage() * 1.5), 320, this, 14, false, true);
           note.isGriffBanknote = true;
           world.projectiles.push(note);
         });
@@ -3105,7 +3106,7 @@ export class Character {
           setTimeout(() => {
             if (this.hp > 0) {
               [-0.15, 0, 0.15].forEach(o => {
-                let coin = new Projectile(this.x, this.y, angle + o, this.bulletSpeed, Math.floor(this.getDamage() * 0.45), this.attackRange, this, 9);
+                let coin = new Projectile(this.x, this.y, angle + o, this.bulletSpeed, Math.floor(this.getDamage() * 0.38), this.attackRange, this, 9);
                 coin.isGriffCoin = true;
                 world.projectiles.push(coin);
               });
@@ -3127,6 +3128,17 @@ export class Character {
   }
 
   update(dt: number, world: GameWorld) {
+    if (this.targetX !== undefined && this.targetY !== undefined) {
+      const dist = Math.hypot(this.targetX - this.x, this.targetY - this.y);
+      if (dist > 180) {
+        this.x = this.targetX;
+        this.y = this.targetY;
+      } else if (dist > 1) {
+        this.x += (this.targetX - this.x) * 0.35;
+        this.y += (this.targetY - this.y) * 0.35;
+      }
+    }
+
     this.buffyFollowers.forEach(bf => bf.update(dt, world));
 
     if (this.spawnShieldTimer && this.spawnShieldTimer > 0) {

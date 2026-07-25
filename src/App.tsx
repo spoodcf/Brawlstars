@@ -90,7 +90,7 @@ export class MultiplayerClient {
       } catch (e) {
         // ignore fetch error
       }
-    }, 150);
+    }, 50);
   }
 
   public stopPolling() {
@@ -5407,6 +5407,7 @@ class GameEngine {
   private opponentsMap = new Map<string, Character>();
   private lastSyncTime: number = 0;
   private lastBotSyncTime: number = 0;
+  private lastWorldSyncTime: number = 0;
 
   constructor(
     canvas: HTMLCanvasElement, 
@@ -5497,8 +5498,8 @@ class GameEngine {
       if (data.type === 'sync_state') {
         const op = this.opponentsMap.get(data.role);
         if (op) {
-          op.x = data.x;
-          op.y = data.y;
+          op.targetX = data.x;
+          op.targetY = data.y;
           op.hp = data.hp;
           op.maxHp = data.maxHp;
           op.powerCubes = data.cubes;
@@ -5529,6 +5530,12 @@ class GameEngine {
             this.playSound('power_up');
           }
         }
+        if (data.action === 'bot_shoot') {
+          const bot = this.world.bots.find(b => b.name === data.botName);
+          if (bot) {
+            this.fireProjectile(bot, data.angle, data.isSuper);
+          }
+        }
       } else if (data.type === 'sync_bots') {
         data.bots.forEach((bData: any) => {
           const bot = this.world.bots.find(b => b.name === bData.name);
@@ -5540,15 +5547,34 @@ class GameEngine {
             bot.isMoving = bData.isMoving;
             bot.aiState = bData.aiState;
 
-            if (Math.hypot(bot.x - bData.x, bot.y - bData.y) > 80) {
-              bot.x = bData.x;
-              bot.y = bData.y;
-            } else {
-              bot.x = bot.x * 0.75 + bData.x * 0.25;
-              bot.y = bot.y * 0.75 + bData.y * 0.25;
-            }
+            bot.targetX = bData.x;
+            bot.targetY = bData.y;
           }
         });
+      } else if (data.type === 'sync_world') {
+        if (data.toxicGasRadius !== undefined) {
+          this.world.toxicGasRadius = data.toxicGasRadius;
+        }
+        if (data.powerBoxes && Array.isArray(data.powerBoxes)) {
+          this.world.powerBoxes = this.world.powerBoxes.filter(box => {
+            const boxData = data.powerBoxes.find((bd: any) => 
+              Math.abs(bd.x - Math.round(box.x)) < 20 && Math.abs(bd.y - Math.round(box.y)) < 20
+            );
+            if (boxData) {
+              box.hp = boxData.hp;
+              return true;
+            }
+            return false;
+          });
+        }
+        if (data.powerCubes && Array.isArray(data.powerCubes)) {
+          this.world.powerCubes = data.powerCubes.map((c: any) => new PowerCube(c.x, c.y));
+        }
+        if (data.bossRobot && this.world.bossRobot) {
+          this.world.bossRobot.x = data.bossRobot.x;
+          this.world.bossRobot.y = data.bossRobot.y;
+          this.world.bossRobot.hp = data.bossRobot.hp;
+        }
       } else if (data.type === 'opponent_left') {
         const op = this.opponentsMap.get(data.role);
         if (op) {
@@ -5771,10 +5797,22 @@ class GameEngine {
         angle: angle,
         isSuper: isSuper
       });
+    } else if (owner.isBot && !owner.isOpponent && this.client && (this.myRole === 'p1' || this.myRole === 'player1')) {
+      this.client.send({
+        type: 'trigger_action',
+        action: 'bot_shoot',
+        botName: owner.name,
+        angle: angle,
+        isSuper: isSuper
+      });
     }
 
-    const missingBrawlers = ['mortis', 'piper', 'dynamike', 'frank', 'poco', 'tara', 'tick', 'amber'];
-    if (missingBrawlers.includes(owner.id)) {
+    const customHandledBrawlers = [
+      'gale', 'mico', 'charlie', 'shelly', 'colt', 'el_primo', 'spike', 'crow',
+      'leon', 'kenji', 'edgar', 'bibi', 'surge', 'fang', 'kit', 'bull',
+      'brock', 'barley', 'nita', 'bo', 'jessie', 'emz', 'rico', 'darryl', 'gene'
+    ];
+    if (!customHandledBrawlers.includes(owner.id)) {
       owner.fire(angle, null, this.world, isSuper);
       return;
     }
@@ -6328,6 +6366,9 @@ class GameEngine {
         this.world.projectiles.push(ball);
       }
     }
+    else {
+      owner.fire(angle, null, this.world, isSuper);
+    }
   }
 
   // --- INITIALIZE SHOWDOWN ARENA MAP ---
@@ -6469,8 +6510,9 @@ class GameEngine {
     for (let i = 0; i < 10; i++) {
       if (occupiedSpawnIndexes.has(i)) continue;
 
+      const rnd = () => (this.world.random ? this.world.random.next() : Math.random());
       const spawnPt = SPAWN_POINTS[i];
-      let rId = ids[Math.floor(Math.random() * ids.length)];
+      let rId = ids[Math.floor(rnd() * ids.length)];
       let template = BRAWLER_TEMPLATES[rId];
       
       const botCharacter = new Character(spawnPt.x, spawnPt.y, template, true, botNames[botIndex % botNames.length], 'default', this.seed !== null ? this.seed : 12345);
@@ -6481,16 +6523,16 @@ class GameEngine {
       const loadout = BRAWLER_LOADOUTS[rId];
       if (loadout) {
         if (loadout.gadgets && loadout.gadgets.length > 0) {
-          botCharacter.selectedGadget = loadout.gadgets[Math.floor(Math.random() * loadout.gadgets.length)].id;
+          botCharacter.selectedGadget = loadout.gadgets[Math.floor(rnd() * loadout.gadgets.length)].id;
         }
         if (loadout.starPowers && loadout.starPowers.length > 0) {
-          botCharacter.selectedStarPower = loadout.starPowers[Math.floor(Math.random() * loadout.starPowers.length)].id;
+          botCharacter.selectedStarPower = loadout.starPowers[Math.floor(rnd() * loadout.starPowers.length)].id;
         }
       }
       
       // Give random gear
-      const numGears = Math.floor(Math.random() * 2) + 1;
-      const shuffledGears = [...UNIVERSAL_GEARS].sort(() => 0.5 - Math.random());
+      const numGears = Math.floor(rnd() * 2) + 1;
+      const shuffledGears = [...UNIVERSAL_GEARS].sort(() => 0.5 - rnd());
       botCharacter.selectedGears = shuffledGears.slice(0, numGears).map(g => g.id);
       
       botCharacter.applyLoadout();
@@ -6738,13 +6780,13 @@ class GameEngine {
 
     // Broadcast our position & status to the multiplayer socket
     const player = this.world?.player;
-    if (player && this.client && Date.now() - this.lastSyncTime > 120) {
+    if (player && this.client && Date.now() - this.lastSyncTime > 60) {
       this.lastSyncTime = Date.now();
       this.client.send({
         type: 'sync_state',
         role: this.myRole,
-        x: player.x,
-        y: player.y,
+        x: Math.round(player.x),
+        y: Math.round(player.y),
         hp: player.hp,
         maxHp: player.maxHp,
         cubes: player.powerCubes,
@@ -6756,13 +6798,13 @@ class GameEngine {
       });
     }
 
-    // Host bot states synchronization (once every 1200ms)
-    if (this.world && (this.myRole === 'p1' || this.myRole === 'player1') && this.client && Date.now() - this.lastBotSyncTime > 1200) {
+    // Host bot states synchronization (once every 100ms)
+    if (this.world && (this.myRole === 'p1' || this.myRole === 'player1') && this.client && Date.now() - this.lastBotSyncTime > 100) {
       this.lastBotSyncTime = Date.now();
       const botsData = this.world.bots.filter(b => !b.isOpponent).map(b => ({
         name: b.name,
-        x: b.x,
-        y: b.y,
+        x: Math.round(b.x),
+        y: Math.round(b.y),
         hp: b.hp,
         maxHp: b.maxHp,
         powerCubes: b.powerCubes,
@@ -6773,6 +6815,18 @@ class GameEngine {
       this.client.send({
         type: 'sync_bots',
         bots: botsData
+      });
+    }
+
+    // Host world state synchronization (once every 100ms)
+    if (this.world && (this.myRole === 'p1' || this.myRole === 'player1') && this.client && Date.now() - this.lastWorldSyncTime > 100) {
+      this.lastWorldSyncTime = Date.now();
+      this.client.send({
+        type: 'sync_world',
+        toxicGasRadius: this.world.toxicGasRadius,
+        powerBoxes: this.world.powerBoxes.map(b => ({ x: Math.round(b.x), y: Math.round(b.y), hp: b.hp })),
+        powerCubes: this.world.powerCubes.map(c => ({ x: Math.round(c.x), y: Math.round(c.y) })),
+        bossRobot: this.world.bossRobot ? { x: Math.round(this.world.bossRobot.x), y: Math.round(this.world.bossRobot.y), hp: this.world.bossRobot.hp } : null
       });
     }
 
@@ -6954,7 +7008,7 @@ class GameEngine {
 
     // Update Bots AI behavior state machine
     world.bots.forEach(bot => {
-      if (bot.hp <= 0 || bot.isJumping || bot.isOpponent) return;
+      if (bot.hp <= 0 || bot.isJumping || bot.isOpponent || (this.client && this.myRole !== 'p1' && this.myRole !== 'player1')) return;
 
       bot.aiTimer -= dt;
       if (bot.aiTimer <= 0) {

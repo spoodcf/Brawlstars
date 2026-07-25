@@ -57,7 +57,7 @@ export const BRAWLER_TEMPLATES: Record<string, BrawlerTemplate> = {
   meg: { id: 'meg', name: 'Meg', hp: 3200, damage: 380, speed: 4.3, attackRange: 200, reloadTime: 600, bulletSpeed: 16, type: 'mecha', description: 'Fires quick blaster shots! Super calls down a gigantic armored Mecha Suit with twin cannons!', rarity: 'Legendary' },
   max: { id: 'max', name: 'Max', hp: 3800, damage: 340, speed: 4.5, attackRange: 220, reloadTime: 600, bulletSpeed: 17, type: 'speedster', description: 'Fires rapid 4-shot energy bursts! Super boosts movement speed for herself and nearby teammates!', rarity: 'Mythic' },
   '8bit': { id: '8bit', name: '8-Bit', hp: 4800, damage: 360, speed: 3.1, attackRange: 230, reloadTime: 700, bulletSpeed: 16, type: 'laser', description: 'Fires long-range laser bursts. Heavy arcade turret power!', rarity: 'Super Rare' },
-  griff: { id: 'griff', name: 'Griff', hp: 4600, damage: 340, speed: 3.8, attackRange: 200, reloadTime: 750, bulletSpeed: 15, type: 'coins', description: 'Tosses coin bursts! Super throws razor-sharp banknotes that return!', rarity: 'Epic' }
+  griff: { id: 'griff', name: 'Griff', hp: 4200, damage: 300, speed: 3.8, attackRange: 190, reloadTime: 850, bulletSpeed: 15, type: 'coins', description: 'Tosses coin bursts! Super throws razor-sharp banknotes that return!', rarity: 'Epic' }
 };
 
 export const SKIN_DATA: Record<string, BrawlerSkins> = {
@@ -334,6 +334,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Shelly',
         icon: '👢',
         rarity: 'Epic',
+        type: 'gadget',
         description: 'Heavy duty buckshot shell spread with extra impact.',
         gadgetBuffText: '+15% Clay Pigeons tight spread range',
         starPowerBuffText: '+12% Band-Aid heal burst speed',
@@ -352,6 +353,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Colt',
         icon: '🤠',
         rarity: 'Epic',
+        type: 'star',
         description: 'Quick-draw revolver buffs for high velocity firefights.',
         gadgetBuffText: '+15% Silver Bullet piercer & extra ammo speed',
         starPowerBuffText: '+10% Slick Boots movement velocity',
@@ -370,6 +372,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Spike',
         icon: '🌵',
         rarity: 'Legendary',
+        type: 'hyper',
         description: 'Prickly needle explosions that slice through opponents.',
         gadgetBuffText: '+2 Extra Popping Pincushion needles',
         starPowerBuffText: '+12% Curveball needle arc precision',
@@ -402,6 +405,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Bull',
         icon: '🐂',
         rarity: 'Epic',
+        type: 'gadget',
         description: 'Unstoppable charging bull force and iron hide.',
         gadgetBuffText: '+15% T-Bone Injector instant health recovery',
         starPowerBuffText: '+12% Berserker reload speed threshold',
@@ -420,6 +424,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Frank',
         icon: '🔨',
         rarity: 'Epic',
+        type: 'star',
         description: 'Colossal hammer slams that shatter the earth.',
         gadgetBuffText: '+1s Noise Cancel immunity duration',
         starPowerBuffText: '+10% Power Grab bonus damage after kill',
@@ -438,6 +443,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Bibi',
         icon: '⚾',
         rarity: 'Mythic',
+        type: 'hyper',
         description: 'Knockback baseball bat swings and bubblegum bounce.',
         gadgetBuffText: '+20% Vitamin Booster heal over time',
         starPowerBuffText: '+10% Home Run speed boost',
@@ -470,6 +476,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Brock',
         icon: '🚀',
         rarity: 'Epic',
+        type: 'gadget',
         description: 'Overcharged rocket fuel and high explosive radius.',
         gadgetBuffText: '+15% Rocket Fuel explosion radius',
         starPowerBuffText: '+1 Extra Rocket in Incendiary rain',
@@ -488,6 +495,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Rico',
         icon: '🤖',
         rarity: 'Mythic',
+        type: 'star',
         description: 'Pinball bounce multipliers for trick shot masters.',
         gadgetBuffText: '+2 Extra Multiball Launcher projectiles',
         starPowerBuffText: '+12% Super Bouncy extra damage on wall bounce',
@@ -506,6 +514,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: '8-Bit',
         icon: '👾',
         rarity: 'Legendary',
+        type: 'hyper',
         description: 'High score laser beams and damage booster aura power.',
         gadgetBuffText: '+1 Extra Cheat Cartridge teleport charge',
         starPowerBuffText: '+15% Damage Booster aura area & damage bonus',
@@ -538,6 +547,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Max',
         icon: '🥤',
         rarity: 'Mythic',
+        type: 'gadget',
         description: 'Overclocked energy drink bursts for hyper velocity.',
         gadgetBuffText: '+1s Phase Shifter invulnerability shield',
         starPowerBuffText: '+10% Run n Gun reload speed while moving',
@@ -556,6 +566,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Surge',
         icon: '🧃',
         rarity: 'Legendary',
+        type: 'star',
         description: 'Evolves juice stage stats with explosive splitting shots.',
         gadgetBuffText: '+1 Stage boost from Power Surge gadget',
         starPowerBuffText: '+12% To The Max split shot range',
@@ -574,6 +585,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Meg',
         icon: '🤖',
         rarity: 'Legendary',
+        type: 'hyper',
         description: 'Reinforced mecha plating and dual cannon fire.',
         gadgetBuffText: '+20% Jolting Volts mecha repair rate',
         starPowerBuffText: '+15% Force Field damage reduction shield',
@@ -606,6 +618,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Edgar',
         icon: '🧣',
         rarity: 'Epic',
+        type: 'gadget',
         description: 'Vampiric scarf strikes and auto-charging vault leaps.',
         gadgetBuffText: '+25% Let\'s Fly Super charge rate boost',
         starPowerBuffText: '+12% Hard Landing land explosion damage',
@@ -624,6 +637,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Leon',
         icon: '🦎',
         rarity: 'Legendary',
+        type: 'star',
         description: 'Cloaks attacks in shimmer foliage and stealth shadows.',
         gadgetBuffText: '+1.5s Clone Projector & Lollipop Drop duration',
         starPowerBuffText: '+10% Invisiheal HP regeneration',
@@ -642,6 +656,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Crow',
         icon: '🦅',
         rarity: 'Legendary',
+        type: 'hyper',
         description: 'Toxic dagger poison that cuts healing completely.',
         gadgetBuffText: '+1s Defense Toxin shield & slow duration',
         starPowerBuffText: '+10% Extra Toxic enemy damage reduction',
@@ -660,7 +675,6 @@ export const BUFFY_THEMES: BuffyTheme[] = [
     description: 'Spooky soul harvest, toxic sprays, and sniper umbrellas!',
     brawlers: [
       { id: 'mortis', name: 'Mortis' },
-      { id: 'frank', name: 'Frank' },
       { id: 'emz', name: 'Emz' },
       { id: 'piper', name: 'Piper' }
     ],
@@ -675,6 +689,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Mortis',
         icon: '🦇',
         rarity: 'Legendary',
+        type: 'gadget',
         description: 'Vampiric shovel strikes that leech life from victims.',
         gadgetBuffText: '+2s Survival Shovel reload speed boost duration',
         starPowerBuffText: '+12% Creepy Harvest soul heal value',
@@ -693,6 +708,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Emz',
         icon: '📱',
         rarity: 'Mythic',
+        type: 'star',
         description: 'Choking toxic cloud sprays with social media flair.',
         gadgetBuffText: '+15% Friend Zoner knockback push distance',
         starPowerBuffText: '+8% Bad Karma damage stacking per cloud tick',
@@ -711,6 +727,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Piper',
         icon: '☂️',
         rarity: 'Legendary',
+        type: 'hyper',
         description: 'Ultra long-range sniper bullet precision.',
         gadgetBuffText: '+15% Auto-Aimer knockback slow duration',
         starPowerBuffText: '+10% Ambush extra bush damage',
@@ -743,6 +760,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Colette',
         icon: '📕',
         rarity: 'Epic',
+        type: 'gadget',
         description: 'Percentage scrapbooking damage and double dash attacks.',
         gadgetBuffText: '+15% Na-Ah! extra damage on next hit',
         starPowerBuffText: '+12% Push-It dash push distance',
@@ -761,6 +779,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Nita',
         icon: '🐻',
         rarity: 'Mythic',
+        type: 'star',
         description: 'Summons fierce forest bear spirits to protect and heal.',
         gadgetBuffText: '+20% Bear Paws stun duration & shield strength',
         starPowerBuffText: '+12% Bear With Me healing synergy',
@@ -779,6 +798,7 @@ export const BUFFY_THEMES: BuffyTheme[] = [
         brawlerName: 'Griff',
         icon: '💸',
         rarity: 'Epic',
+        type: 'hyper',
         description: 'Heavy coin tosses and return-ticket banknote razors.',
         gadgetBuffText: '+20% Piggy Bank explosion radius',
         starPowerBuffText: '+10% Keep the Change reload speed boost',
@@ -791,7 +811,12 @@ export const BUFFY_THEMES: BuffyTheme[] = [
   }
 ];
 
-export const ALL_BUFFIES: BuffyInfo[] = BUFFY_THEMES.flatMap(t => t.buffies);
+export const ALL_BUFFIES: BuffyInfo[] = BUFFY_THEMES.flatMap(t => 
+  t.buffies.map((b, idx) => ({
+    ...b,
+    type: b.type || (idx % 3 === 0 ? 'gadget' : idx % 3 === 1 ? 'star' : 'hyper')
+  }))
+);
 
 export const BUFFY_MAP: Record<string, BuffyInfo> = ALL_BUFFIES.reduce((acc, b) => {
   acc[b.id] = b;
