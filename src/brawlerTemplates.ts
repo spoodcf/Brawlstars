@@ -61,6 +61,19 @@ export const BRAWLER_TEMPLATES: Record<string, BrawlerTemplate> = {
 };
 
 export const SKIN_DATA: Record<string, BrawlerSkins> = {
+  '8bit': {
+    default: { name: 'Default 8-Bit', color: '#2563eb', skinColor: '#06b6d4', secondary: '#ef4444', cost: 0 },
+    v8_bit: { name: 'V8-Bit', color: '#1e293b', skinColor: '#f59e0b', secondary: '#ef4444', cost: 1000 },
+    virus: { name: 'Virus 8-Bit', color: '#15803d', skinColor: '#22c55e', secondary: '#a855f7', cost: 2500 },
+    true_silver: { name: 'True Silver 8-Bit', color: '#e2e8f0', skinColor: '#f8fafc', secondary: '#cbd5e1', cost: 2500 },
+    true_gold: { name: 'True Gold 8-Bit', color: '#eab308', skinColor: '#fef08a', secondary: '#ca8a04', cost: 5000 }
+  },
+  griff: {
+    default: { name: 'Default Griff', color: '#dc2626', skinColor: '#facc15', secondary: '#16a34a', cost: 0 },
+    sleigher: { name: 'Sleigher Griff', color: '#15803d', skinColor: '#facc15', secondary: '#ef4444', cost: 1000 },
+    true_silver: { name: 'True Silver Griff', color: '#e2e8f0', skinColor: '#f8fafc', secondary: '#cbd5e1', cost: 2500 },
+    true_gold: { name: 'True Gold Griff', color: '#eab308', skinColor: '#fef08a', secondary: '#ca8a04', cost: 5000 }
+  },
   shelly: {
     default: { name: 'Default Shelly', color: '#a855f7', skinColor: '#ffedd5', secondary: '#facc15', cost: 0 },
     bandita: { name: 'Bandita Shelly', color: '#374151', skinColor: '#ffedd5', secondary: '#ef4444', cost: 1000 },

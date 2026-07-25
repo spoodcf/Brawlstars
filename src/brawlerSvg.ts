@@ -596,6 +596,35 @@ export function getBrawlerSVG(id: string, skinId: string = 'default', dir: 'down
         <path d="M 12 24 Q 30 8 48 24 L 40 34 L 20 34 Z" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
         <polygon points="30,12 33,20 28,20 31,28" fill="${skin.secondary}"/>
       </svg>`;
+    case '8bit':
+      return `<svg class="w-full h-full" viewBox="0 0 60 60">
+        <rect x="12" y="10" width="36" height="40" rx="6" fill="${skin.color}" stroke="#000" stroke-width="2"/>
+        <rect x="18" y="16" width="24" height="18" rx="3" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
+        <rect x="22" y="21" width="4" height="4" fill="#000"/>
+        <rect x="34" y="21" width="4" height="4" fill="#000"/>
+        <rect x="25" y="28" width="10" height="2" fill="#000"/>
+        <rect x="18" y="38" width="8" height="3" fill="#000"/>
+        <rect x="20" y="36" width="4" height="7" fill="#000"/>
+        <circle cx="34" cy="38" r="2.5" fill="${skin.secondary}"/>
+        <circle cx="40" cy="38" r="2.5" fill="#facc15"/>
+        <rect x="42" y="24" width="14" height="8" rx="2" fill="${skin.secondary}" stroke="#000" stroke-width="1.5"/>
+        <rect x="52" y="26" width="6" height="4" fill="#38bdf8"/>
+      </svg>`;
+    case 'griff':
+      return `<svg class="w-full h-full" viewBox="0 0 60 60">
+        <rect x="10" y="10" width="40" height="38" rx="5" fill="${skin.color}" stroke="#000" stroke-width="2"/>
+        <rect x="20" y="4" width="20" height="8" rx="2" fill="#facc15" stroke="#000" stroke-width="1.5"/>
+        <text x="30" y="10" font-size="6" font-weight="bold" text-anchor="middle" fill="#000">$0.99</text>
+        <circle cx="22" cy="24" r="6" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
+        <circle cx="38" cy="24" r="6" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
+        <rect x="20" y="23" width="4" height="2" fill="#000"/>
+        <rect x="36" y="23" width="4" height="2" fill="#000"/>
+        <rect x="20" y="34" width="20" height="10" fill="#f8fafc" stroke="#000" stroke-width="1.5"/>
+        <line x1="22" y1="37" x2="38" y2="37" stroke="#000" stroke-width="1"/>
+        <line x1="22" y1="40" x2="38" y2="40" stroke="#000" stroke-width="1"/>
+        <circle cx="48" cy="38" r="7" fill="${skin.secondary}" stroke="#000" stroke-width="1.5"/>
+        <text x="48" y="41" font-size="8" font-weight="bold" text-anchor="middle" fill="#fff">$</text>
+      </svg>`;
     default:
       return `<svg class="w-full h-full" viewBox="0 0 60 60"><circle cx="30" cy="30" r="22" fill="#94a3b8"/></svg>`;
   }
@@ -902,6 +931,21 @@ function getUpSVG(id: string, skinId: string, skin: any): string {
       return `<svg class="w-full h-full" viewBox="0 0 60 60">
         <circle cx="30" cy="30" r="22" fill="${skin.color}" stroke="#000" stroke-width="2"/>
         <polygon points="30,12 33,20 28,20 31,28" fill="${skin.secondary}"/>
+      </svg>`;
+    case '8bit':
+      return `<svg class="w-full h-full" viewBox="0 0 60 60">
+        <rect x="12" y="10" width="36" height="40" rx="6" fill="${skin.color}" stroke="#000" stroke-width="2"/>
+        <rect x="20" y="16" width="20" height="12" rx="2" fill="#0f172a" stroke="#000" stroke-width="1.5"/>
+        <rect x="24" y="20" width="12" height="4" fill="#e2e8f0"/>
+        <rect x="22" y="34" width="16" height="8" fill="${skin.secondary}" stroke="#000" stroke-width="1"/>
+        <rect x="28" y="36" width="4" height="1.5" fill="#facc15"/>
+      </svg>`;
+    case 'griff':
+      return `<svg class="w-full h-full" viewBox="0 0 60 60">
+        <rect x="10" y="10" width="40" height="38" rx="5" fill="${skin.color}" stroke="#000" stroke-width="2"/>
+        <rect x="20" y="4" width="20" height="8" rx="2" fill="#facc15" stroke="#000" stroke-width="1.5"/>
+        <line x1="10" y1="28" x2="50" y2="28" stroke="#000" stroke-width="2"/>
+        <circle cx="53" cy="28" r="4" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
       </svg>`;
     default:
       return `<svg class="w-full h-full" viewBox="0 0 60 60">
@@ -1267,6 +1311,23 @@ function getRightSVG(id: string, skinId: string, skin: any): string {
       return `<svg class="w-full h-full" viewBox="0 0 60 60">
         <circle cx="30" cy="30" r="22" fill="${skin.color}" stroke="#000" stroke-width="2"/>
         <path d="M 14 24 Q 30 8 48 24 L 42 34 L 22 34 Z" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
+      </svg>`;
+    case '8bit':
+      return `<svg class="w-full h-full" viewBox="0 0 60 60">
+        <path d="M 16 10 L 40 10 L 46 22 L 40 50 L 16 50 Z" fill="${skin.color}" stroke="#000" stroke-width="2"/>
+        <polygon points="32,16 42,22 38,32 30,32" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
+        <rect x="34" y="36" width="4" height="4" fill="${skin.secondary}"/>
+        <rect x="36" y="24" width="18" height="8" rx="2" fill="${skin.secondary}" stroke="#000" stroke-width="1.5"/>
+        <rect x="50" y="26" width="6" height="4" fill="#38bdf8"/>
+      </svg>`;
+    case 'griff':
+      return `<svg class="w-full h-full" viewBox="0 0 60 60">
+        <rect x="12" y="10" width="32" height="38" rx="5" fill="${skin.color}" stroke="#000" stroke-width="2"/>
+        <rect x="18" y="4" width="16" height="8" rx="2" fill="#facc15" stroke="#000" stroke-width="1.5"/>
+        <circle cx="36" cy="24" r="6" fill="${skin.skinColor}" stroke="#000" stroke-width="1.5"/>
+        <rect x="34" y="23" width="4" height="2" fill="#000"/>
+        <rect x="32" y="34" width="12" height="8" fill="#f8fafc" stroke="#000" stroke-width="1.5"/>
+        <rect x="42" y="22" width="12" height="6" fill="${skin.secondary}" stroke="#000" stroke-width="1.5"/>
       </svg>`;
     default:
       return `<svg class="w-full h-full" viewBox="0 0 60 60">

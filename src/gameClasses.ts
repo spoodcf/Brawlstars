@@ -505,6 +505,9 @@ export class Projectile {
   isAmberPuddle: boolean = false;
   isAmberFire: boolean = false;
   isIgnited: boolean = false;
+  is8BitLaser: boolean = false;
+  isGriffCoin: boolean = false;
+  isGriffBanknote: boolean = false;
   lobTargetX: number = 0;
   lobTargetY: number = 0;
   lobElapsed: number = 0;
@@ -842,6 +845,25 @@ export class Projectile {
         if (Math.hypot(this.x - this.owner.x, this.y - this.owner.y) < 30) {
           this.isDefunct = true;
           this.owner.charlieYoYoActive = false;
+        }
+      }
+    }
+
+    // Griff Return Banknote Razors
+    if (this.isGriffBanknote) {
+      let distFromStart = Math.hypot(this.x - this.startX, this.y - this.startY);
+      if (distFromStart >= this.maxRange && !this.isReturning) {
+        this.isReturning = true;
+        this.piercing = true;
+        this.hitTargets.clear();
+      }
+      if (this.isReturning) {
+        let angleToOwner = Math.atan2(this.owner.y - this.y, this.owner.x - this.x);
+        let speed = 18;
+        this.vx = Math.cos(angleToOwner) * speed;
+        this.vy = Math.sin(angleToOwner) * speed;
+        if (Math.hypot(this.x - this.owner.x, this.y - this.owner.y) < 30) {
+          this.isDefunct = true;
         }
       }
     }
@@ -1406,6 +1428,48 @@ export class Projectile {
       ctx.arc(this.x, this.y, this.radius + Math.random() * 4, 0, Math.PI*2);
       ctx.fill();
       ctx.restore();
+    } else if (this.is8BitLaser) {
+      ctx.save();
+      ctx.fillStyle = '#06b6d4';
+      ctx.shadowColor = '#3b82f6';
+      ctx.shadowBlur = 10;
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.ellipse(this.x, this.y, this.radius + 6, Math.max(2, this.radius - 2), this.angle, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    } else if (this.isGriffCoin) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(Date.now() / 60);
+      ctx.fillStyle = '#facc15';
+      ctx.strokeStyle = '#ca8a04';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#78350f';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('$', 0, 3.5);
+      ctx.restore();
+    } else if (this.isGriffBanknote) {
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(Date.now() / 40);
+      ctx.fillStyle = '#22c55e';
+      ctx.strokeStyle = '#14532d';
+      ctx.lineWidth = 2;
+      ctx.fillRect(-12, -7, 24, 14);
+      ctx.strokeRect(-12, -7, 24, 14);
+      ctx.fillStyle = '#bbf7d0';
+      ctx.font = 'bold 9px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('💵', 0, 3);
+      ctx.restore();
     } else if (this.isMortisShovel) {
       ctx.save();
       ctx.fillStyle = 'rgba(147, 51, 234, 0.45)'; ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 4;
@@ -1441,6 +1505,72 @@ export class Projectile {
   }
 }
 
+export class BuffyFollower {
+  owner: Character;
+  buffy: BuffyInfo;
+  type: 'gadget' | 'star' | 'hyper';
+  x: number;
+  y: number;
+  has_collision: boolean = false;
+  is_damageable: boolean = false;
+
+  constructor(owner: Character, buffy: BuffyInfo, type: 'gadget' | 'star' | 'hyper') {
+    this.owner = owner;
+    this.buffy = buffy;
+    this.type = type;
+    this.x = owner.x;
+    this.y = owner.y;
+  }
+
+  update(dt: number, world: GameWorld) {
+    if (!this.owner || this.owner.hp <= 0) return;
+
+    // Follower physical positioning trailing behind owner
+    const offsetDistance = 35 + (this.type === 'gadget' ? 0 : this.type === 'star' ? 12 : 24);
+    const offsetAngle = this.owner.facingAngle + Math.PI + (this.type === 'gadget' ? -0.45 : this.type === 'star' ? 0 : 0.45);
+    const targetX = this.owner.x + Math.cos(offsetAngle) * offsetDistance;
+    const targetY = this.owner.y + Math.sin(offsetAngle) * offsetDistance;
+
+    // Spring interpolation tracking
+    this.x += (targetX - this.x) * 0.18;
+    this.y += (targetY - this.y) * 0.18;
+  }
+
+  draw(ctx: CanvasRenderingContext2D) {
+    if (!this.owner || this.owner.hp <= 0) return;
+
+    ctx.save();
+    // Idle peek-out / floating bobbing animation when owner movement is minimal
+    const isIdle = !this.owner.isMoving;
+    const bobY = isIdle ? Math.sin(Date.now() / 220 + (this.type === 'gadget' ? 0 : this.type === 'star' ? 2 : 4)) * 6 : 0;
+    const drawX = this.x;
+    const drawY = this.y + bobY;
+
+    let auraColor = '#22c55e'; // Gadget green
+    if (this.type === 'star') auraColor = '#eab308'; // Star yellow
+    if (this.type === 'hyper') auraColor = '#d946ef'; // Hyper purple
+
+    ctx.shadowColor = auraColor;
+    ctx.shadowBlur = 10;
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.strokeStyle = auraColor;
+    ctx.lineWidth = 2.5;
+
+    ctx.beginPath();
+    ctx.arc(drawX, drawY, 13, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.shadowBlur = 0;
+    ctx.font = '13px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(this.buffy.icon || '✨', drawX, drawY + 1);
+
+    ctx.restore();
+  }
+}
+
 export class Character {
   x: number; y: number; id: string; name: string; skinId: string; color: string; secondary: string; skinColor: string;
   maxHp: number; hp: number; damage: number; speed: number; attackRange: number; bulletSpeed: number;
@@ -1455,6 +1585,12 @@ export class Character {
   aiState: string; aiTimer: number; aiTarget: Character | any; aiDir: { x: number; y: number }; strafeDir: number;
   personality: string; skillTier: string; isSpider: boolean; isOpponent: boolean = false; opponentRole?: string;
   random: SeededRandom;
+
+  // Active Buffies (3 Concurrent Slots: Gadget, Star, Hyper)
+  activeGadgetBuffy: BuffyInfo | null = null;
+  activeStarBuffy: BuffyInfo | null = null;
+  activeHyperBuffy: BuffyInfo | null = null;
+  buffyFollowers: BuffyFollower[] = [];
 
   // Team Deathmatch properties
   team?: 'red' | 'blue' | null = null;
@@ -1541,21 +1677,73 @@ export class Character {
     this.personality = 'aggro'; this.skillTier = 'average'; this.isSpider = false;
   }
 
-  applyLoadout(buffy?: BuffyInfo | null) {
-    if (buffy) {
-      (this as any).equippedBuffy = buffy;
-      if (buffy.hpBonusPercent) {
-        this.maxHp = Math.floor(this.maxHp * (1 + buffy.hpBonusPercent / 100));
-        this.hp = this.maxHp;
+  applyLoadout(
+    buffyInput?: BuffyInfo | (BuffyInfo | null)[] | null,
+    gadgetBuffy?: BuffyInfo | null,
+    starBuffy?: BuffyInfo | null,
+    hyperBuffy?: BuffyInfo | null
+  ) {
+    this.buffyFollowers = [];
+    this.activeGadgetBuffy = null;
+    this.activeStarBuffy = null;
+    this.activeHyperBuffy = null;
+
+    let buffies: BuffyInfo[] = [];
+    if (Array.isArray(buffyInput)) {
+      buffies = buffyInput.filter((b): b is BuffyInfo => Boolean(b));
+    } else if (buffyInput) {
+      buffies = [buffyInput];
+    }
+    if (gadgetBuffy) buffies.push(gadgetBuffy);
+    if (starBuffy) buffies.push(starBuffy);
+    if (hyperBuffy) buffies.push(hyperBuffy);
+
+    let totalHpBonus = 0;
+    let totalDmgBonus = 0;
+    let totalSpeedBonus = 0;
+
+    buffies.forEach(buffy => {
+      if (!buffy) return;
+      if (buffy.type === 'gadget' || buffy.gadgetBuffText) {
+        this.activeGadgetBuffy = buffy;
+        this.buffyFollowers.push(new BuffyFollower(this, buffy, 'gadget'));
+      } else if (buffy.type === 'star' || buffy.starPowerBuffText) {
+        this.activeStarBuffy = buffy;
+        this.buffyFollowers.push(new BuffyFollower(this, buffy, 'star'));
+      } else if (buffy.type === 'hyper' || buffy.hyperchargeBuffText) {
+        this.activeHyperBuffy = buffy;
+        this.buffyFollowers.push(new BuffyFollower(this, buffy, 'hyper'));
+      } else {
+        const typeIndex = this.buffyFollowers.length % 3;
+        const typeStr = typeIndex === 0 ? 'gadget' : typeIndex === 1 ? 'star' : 'hyper';
+        if (typeStr === 'gadget') this.activeGadgetBuffy = buffy;
+        if (typeStr === 'star') this.activeStarBuffy = buffy;
+        if (typeStr === 'hyper') this.activeHyperBuffy = buffy;
+        this.buffyFollowers.push(new BuffyFollower(this, buffy, typeStr));
       }
-      if (buffy.damageBonusPercent) {
-        this.damage = Math.floor(this.damage * (1 + buffy.damageBonusPercent / 100));
-      }
-      if (buffy.speedBonusPercent) {
-        this.speed *= (1 + buffy.speedBonusPercent / 100);
-      }
+
+      if (buffy.hpBonusPercent) totalHpBonus += buffy.hpBonusPercent;
+      if (buffy.damageBonusPercent) totalDmgBonus += buffy.damageBonusPercent;
+      if (buffy.speedBonusPercent) totalSpeedBonus += buffy.speedBonusPercent;
+    });
+
+    if (totalHpBonus > 0) {
+      this.maxHp = Math.floor(this.maxHp * (1 + totalHpBonus / 100));
+      this.hp = this.maxHp;
+    }
+    if (totalDmgBonus > 0) {
+      this.damage = Math.floor(this.damage * (1 + totalDmgBonus / 100));
+    }
+    if (totalSpeedBonus > 0) {
+      this.speed *= (1 + totalSpeedBonus / 100);
+    }
+    if (this.activeGadgetBuffy) {
       this.gadgetUses += 1;
     }
+    if (this.activeStarBuffy) {
+      this.bulletSpeed *= 1.25;
+    }
+
     if (this.selectedGears && this.selectedGears.includes('shield')) {
       this.shieldGearHp = 900;
     }
@@ -1613,7 +1801,7 @@ export class Character {
 
   activateHypercharge(world: GameWorld) {
     if (this.hyperUnlocked && this.hyperCharge >= 100 && this.hyperActiveTimer <= 0) {
-      this.hyperActiveTimer = 5000;
+      this.hyperActiveTimer = this.activeHyperBuffy ? 7000 : 5000;
       this.hyperCharge = 0;
       world.playSound('super_ready');
       world.triggerScreenShake(12);
@@ -2872,6 +3060,60 @@ export class Character {
         }
       }
     }
+    // 8-BIT
+    else if (this.id === '8bit' || this.brawlerType === 'laser') {
+      if (isSuper) {
+        let dRange = Math.min(250, targetDist !== null ? targetDist : 250);
+        let turretX = this.x + Math.cos(angle) * dRange;
+        let turretY = this.y + Math.sin(angle) * dRange;
+        this.speedBoostTimer = 6000;
+        this.heal(1200, world);
+        world.floatingTexts.push(new FloatingText(this.x, this.y - 30, "👾 DAMAGE BOOSTER!", '#38bdf8', 20));
+        world.playSound('power_up');
+        world.triggerScreenShake(8);
+        for (let a = 0; a < Math.PI * 2; a += Math.PI / 6) {
+          let proj = new Projectile(turretX, turretY, a, 18, Math.floor(this.getDamage() * 1.2), 320, this, 10, false, true, true);
+          proj.is8BitLaser = true;
+          world.projectiles.push(proj);
+        }
+      } else {
+        for (let i = 0; i < 6; i++) {
+          setTimeout(() => {
+            if (this.hp > 0) {
+              let spread = (Math.random() - 0.5) * 0.08;
+              let proj = new Projectile(this.x, this.y, angle + spread, this.bulletSpeed, Math.floor(this.getDamage() * 0.65), this.attackRange, this, 8);
+              proj.is8BitLaser = true;
+              world.projectiles.push(proj);
+            }
+          }, i * 60);
+        }
+      }
+    }
+    // GRIFF
+    else if (this.id === 'griff' || this.brawlerType === 'coins') {
+      if (isSuper) {
+        world.playSound('power_up');
+        world.triggerScreenShake(8);
+        world.floatingTexts.push(new FloatingText(this.x, this.y - 30, "💸 CASH RETURN!", '#22c55e', 20));
+        [-0.35, -0.18, 0, 0.18, 0.35].forEach(o => {
+          let note = new Projectile(this.x, this.y, angle + o, 16, Math.floor(this.getDamage() * 1.8), 350, this, 14, false, true);
+          note.isGriffBanknote = true;
+          world.projectiles.push(note);
+        });
+      } else {
+        for (let wave = 0; wave < 3; wave++) {
+          setTimeout(() => {
+            if (this.hp > 0) {
+              [-0.15, 0, 0.15].forEach(o => {
+                let coin = new Projectile(this.x, this.y, angle + o, this.bulletSpeed, Math.floor(this.getDamage() * 0.45), this.attackRange, this, 9);
+                coin.isGriffCoin = true;
+                world.projectiles.push(coin);
+              });
+            }
+          }, wave * 90);
+        }
+      }
+    }
     // DEFAULT FALLBACK FOR ANY UNMATCHED BRAWLER
     else {
       if (isSuper) {
@@ -2885,6 +3127,8 @@ export class Character {
   }
 
   update(dt: number, world: GameWorld) {
+    this.buffyFollowers.forEach(bf => bf.update(dt, world));
+
     if (this.spawnShieldTimer && this.spawnShieldTimer > 0) {
       this.spawnShieldTimer -= dt;
       if (this.spawnShieldTimer < 0) this.spawnShieldTimer = 0;
@@ -3048,8 +3292,31 @@ export class Character {
     }
 
     if (this.hyperActiveTimer > 0) {
+      const prevTimer = this.hyperActiveTimer;
       this.hyperActiveTimer -= dt;
-      if (this.hyperActiveTimer < 0) this.hyperActiveTimer = 0;
+      if (this.hyperActiveTimer <= 0) {
+        this.hyperActiveTimer = 0;
+        if (prevTimer > 0 && this.activeHyperBuffy) {
+          world.triggerScreenShake(16);
+          world.playSound('super');
+          world.floatingTexts.push(new FloatingText(this.x, this.y - 50, "💥 FINISHER PROTOCOL!", '#d946ef', 22));
+          for (let i = 0; i < 24; i++) {
+            let a = (i / 24) * Math.PI * 2;
+            let sp = 3 + Math.random() * 5;
+            world.particles.push(new Particle(this.x, this.y, Math.cos(a) * sp, Math.sin(a) * sp, '#d946ef', 4, 25));
+          }
+          const targets = [world.player, ...world.bots, world.bossRobot, ...world.powerBoxes].filter(b => b && b !== this && (b as any).hp > 0);
+          targets.forEach(t => {
+            let dist = Math.hypot((t as any).x - this.x, (t as any).y - this.y);
+            if (dist < 160) {
+              if ('takeDamage' in t) {
+                (t as any).takeDamage(1500, `${this.name} Finisher`, world);
+                (t as any).speedBoostTimer = -2500;
+              }
+            }
+          });
+        }
+      }
     }
 
     if (this.poisonTimer > 0) {
@@ -3295,6 +3562,7 @@ export class Character {
 
   draw(ctx: CanvasRenderingContext2D, world: GameWorld) {
     if (this.isDead) return;
+    this.buffyFollowers.forEach(bf => bf.draw(ctx));
     if (this.inBush && this.isBot && world.player && Math.hypot(this.x - world.player.x, this.y - world.player.y) > 160) return;
 
     ctx.save();

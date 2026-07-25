@@ -775,6 +775,26 @@ export default function App() {
     return saved ? parseInt(saved) : 0;
   });
 
+  const [bling, setBling] = useState<number>(() => {
+    const active = localStorage.getItem('brawlstars_active_user');
+    if (active) {
+      try {
+        const u = JSON.parse(active);
+        if (u.bling !== undefined) return u.bling;
+      } catch (e) {}
+    }
+    const saved = localStorage.getItem('brawl_bling');
+    return saved ? parseInt(saved) : 10000;
+  });
+
+  const [hasFreeBuffyClaimed, setHasFreeBuffyClaimed] = useState<boolean>(() => {
+    return localStorage.getItem('brawl_free_buffy_claimed') === 'true';
+  });
+
+  const [hasUltraChaosDropBypass, setHasUltraChaosDropBypass] = useState<boolean>(() => {
+    return localStorage.getItem('brawl_ultra_chaos_bypass') === 'true';
+  });
+
   const [unlockedBuffies, setUnlockedBuffies] = useState<string[]>(() => {
     const active = localStorage.getItem('brawlstars_active_user');
     if (active) {
@@ -790,15 +810,45 @@ export default function App() {
     return [];
   });
 
-  const [equippedBuffy, setEquippedBuffy] = useState<string>(() => {
+  const [equippedGadgetBuffy, setEquippedGadgetBuffy] = useState<string>(() => {
     const active = localStorage.getItem('brawlstars_active_user');
     if (active) {
       try {
         const u = JSON.parse(active);
-        if (u.equippedBuffy) return u.equippedBuffy;
+        if (u.equippedGadgetBuffy) return u.equippedGadgetBuffy;
       } catch (e) {}
     }
-    return localStorage.getItem('brawl_equipped_buffy') || '';
+    return localStorage.getItem('brawl_equipped_gadget_buffy') || '';
+  });
+
+  const [equippedStarBuffy, setEquippedStarBuffy] = useState<string>(() => {
+    const active = localStorage.getItem('brawlstars_active_user');
+    if (active) {
+      try {
+        const u = JSON.parse(active);
+        if (u.equippedStarBuffy) return u.equippedStarBuffy;
+      } catch (e) {}
+    }
+    return localStorage.getItem('brawl_equipped_star_buffy') || '';
+  });
+
+  const [equippedHyperBuffy, setEquippedHyperBuffy] = useState<string>(() => {
+    const active = localStorage.getItem('brawlstars_active_user');
+    if (active) {
+      try {
+        const u = JSON.parse(active);
+        if (u.equippedHyperBuffy) return u.equippedHyperBuffy;
+      } catch (e) {}
+    }
+    return localStorage.getItem('brawl_equipped_hyper_buffy') || '';
+  });
+
+  const [unlockedBlingSkins, setUnlockedBlingSkins] = useState<string[]>(() => {
+    const saved = localStorage.getItem('brawl_unlocked_bling_skins');
+    if (saved) {
+      try { return JSON.parse(saved); } catch (e) {}
+    }
+    return [];
   });
 
   const [showBuffyShop, setShowBuffyShop] = useState<boolean>(false);
@@ -1398,45 +1448,101 @@ export default function App() {
   };
 
   const handlePullBuffy = () => {
-    if (totalTrophies <= 1000) {
-      addToast("🔒 BUFFIES LOCKED", "Reach > 1,000 Total Trophies to unlock Buffies!");
+    if (totalTrophies < 1000) {
+      addToast("🔒 BUFFIES LOCKED", "Reach > 1,000 Total Trophies across all brawlers to unlock Buffies!");
+      playAudio('shoot');
       return;
     }
-    if (coins < 2000 || powerPoints < 2000) {
-      addToast("Insufficient Resources!", "Requires 2,000 Coins and 2,000 Power Points to pull a Buffy!");
+
+    const isFreePull = !hasFreeBuffyClaimed;
+
+    if (!isFreePull && (coins < 2000 || powerPoints < 2000)) {
+      addToast("Insufficient Resources!", "Requires 2,000 Coins and 2,000 Power Points to pull a Buffie!");
+      playAudio('shoot');
       return;
     }
     if (isPullingBuffy) return;
 
-    setIsPullingBuffy(true);
-    setCoins(prev => prev - 2000);
-    setPowerPoints(prev => prev - 2000);
-    playAudio('power_up');
-
-    // Filter by theme if selected tab is a specific theme
-    let candidateBuffies = ALL_BUFFIES;
+    // Filter candidate buffies by theme AND exclude already unlocked ones (0% duplicate rate)
+    let candidateBuffies = ALL_BUFFIES.filter(b => !unlockedBuffies.includes(b.id));
     if (selectedThemeTab !== 'all') {
-      candidateBuffies = ALL_BUFFIES.filter(b => b.themeId === selectedThemeTab);
+      candidateBuffies = candidateBuffies.filter(b => b.themeId === selectedThemeTab);
     }
+
+    if (candidateBuffies.length === 0) {
+      addToast("✨ ALL BUFFIES UNLOCKED!", `You have already collected all Buffies in ${selectedThemeTab === 'all' ? 'the game' : 'this theme'}!`);
+      playAudio('power_up');
+      return;
+    }
+
+    setIsPullingBuffy(true);
+    if (isFreePull) {
+      setHasFreeBuffyClaimed(true);
+    } else {
+      setCoins(prev => prev - 2000);
+      setPowerPoints(prev => prev - 2000);
+    }
+    playAudio('power_up');
 
     setTimeout(() => {
       const chosen = candidateBuffies[Math.floor(Math.random() * candidateBuffies.length)];
       setPulledBuffy(chosen);
       setIsPullingBuffy(false);
+      setUnlockedBuffies(prev => [...prev, chosen.id]);
 
-      if (unlockedBuffies.includes(chosen.id)) {
-        // Refund 1,000 coins for duplicate!
-        setCoins(prev => prev + 1000);
-        addToast(`DUPLICATE BUFFY! (${chosen.name})`, "+1,000 Coins duplicate refund awarded!");
-      } else {
-        setUnlockedBuffies(prev => [...prev, chosen.id]);
-        if (!equippedBuffy) {
-          setEquippedBuffy(chosen.id);
-        }
-        addToast(`✨ NEW BUFFY UNLOCKED!`, `Got ${chosen.name} (${chosen.themeName} theme)!`);
-      }
+      // Auto equip into matching slot if slot empty
+      if (chosen.type === 'gadget' && !equippedGadgetBuffy) setEquippedGadgetBuffy(chosen.id);
+      else if (chosen.type === 'star' && !equippedStarBuffy) setEquippedStarBuffy(chosen.id);
+      else if (chosen.type === 'hyper' && !equippedHyperBuffy) setEquippedHyperBuffy(chosen.id);
+
+      addToast(
+        isFreePull ? "🎁 FREE BUFFIE UNLOCKED!" : "✨ NEW BUFFIE UNLOCKED!",
+        `Got ${chosen.name} (${chosen.type.toUpperCase()} Buffie) for ${chosen.brawlerId.toUpperCase()}!`
+      );
       playAudio('power_up');
     }, 1200);
+  };
+
+  const handleDirectBuyBuffy = (buffy: BuffyInfo, currency: 'coins' | 'gems' = 'coins') => {
+    if (unlockedBuffies.includes(buffy.id)) {
+      addToast("Already Owned!", `${buffy.name} is already in your inventory.`);
+      return;
+    }
+    if (currency === 'coins') {
+      if (coins < 3000) {
+        addToast("Insufficient Coins!", "Direct purchase requires 3,000 Coins.");
+        playAudio('shoot');
+        return;
+      }
+      setCoins(prev => prev - 3000);
+    } else {
+      addToast("Gem Purchase Success!", `Purchased ${buffy.name} directly via Premium Route!`);
+    }
+
+    setUnlockedBuffies(prev => [...prev, buffy.id]);
+    if (buffy.type === 'gadget' && !equippedGadgetBuffy) setEquippedGadgetBuffy(buffy.id);
+    else if (buffy.type === 'star' && !equippedStarBuffy) setEquippedStarBuffy(buffy.id);
+    else if (buffy.type === 'hyper' && !equippedHyperBuffy) setEquippedHyperBuffy(buffy.id);
+
+    addToast("✨ DIRECT BUY SUCCESS!", `Unlocked ${buffy.name} for ${buffy.brawlerId.toUpperCase()}!`);
+    playAudio('power_up');
+  };
+
+  const handleBuyBlingSkin = (themeId: string) => {
+    if (bling < 10000) {
+      addToast("Insufficient Bling!", "Requires 10,000 Bling to purchase Golden Bling Cosmetic Mastery!");
+      playAudio('shoot');
+      return;
+    }
+    if (unlockedBlingSkins.includes(themeId)) {
+      addToast("Already Owned!", "Golden Bling Cosmetic Mastery is already unlocked for this theme!");
+      return;
+    }
+
+    setBling(prev => prev - 10000);
+    setUnlockedBlingSkins(prev => [...prev, themeId]);
+    addToast("👑 COSMETIC MASTERY UNLOCKED!", `Unlocked 4th Tier Golden Bling Variant for ${themeId.toUpperCase()} theme!`);
+    playAudio('power_up');
   };
 
   const [toasts, setToasts] = useState<{ id: string; text: string; subtext: string }[]>([]);
@@ -1512,8 +1618,32 @@ export default function App() {
   }, [unlockedBuffies]);
 
   useEffect(() => {
-    localStorage.setItem('brawl_equipped_buffy', equippedBuffy);
-  }, [equippedBuffy]);
+    localStorage.setItem('brawl_equipped_gadget_buffy', equippedGadgetBuffy);
+  }, [equippedGadgetBuffy]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_equipped_star_buffy', equippedStarBuffy);
+  }, [equippedStarBuffy]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_equipped_hyper_buffy', equippedHyperBuffy);
+  }, [equippedHyperBuffy]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_bling', bling.toString());
+  }, [bling]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_free_buffy_claimed', hasFreeBuffyClaimed ? 'true' : 'false');
+  }, [hasFreeBuffyClaimed]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_ultra_chaos_bypass', hasUltraChaosDropBypass ? 'true' : 'false');
+  }, [hasUltraChaosDropBypass]);
+
+  useEffect(() => {
+    localStorage.setItem('brawl_unlocked_bling_skins', JSON.stringify(unlockedBlingSkins));
+  }, [unlockedBlingSkins]);
 
   useEffect(() => {
     localStorage.setItem('brawl_brawler_states', JSON.stringify(brawlerStates));
@@ -1541,7 +1671,9 @@ export default function App() {
       totalTrophies,
       prestigeLevel,
       unlockedBuffies,
-      equippedBuffy,
+      equippedGadgetBuffy,
+      equippedStarBuffy,
+      equippedHyperBuffy,
       brawlerStates,
       unlockedSkins,
     };
@@ -1558,7 +1690,7 @@ export default function App() {
       }
       localStorage.setItem('brawlstars_auth_users', JSON.stringify(users));
     }
-  }, [coins, powerPoints, totalTrophies, brawlerStates, unlockedSkins, currentUser?.username]);
+  }, [coins, powerPoints, totalTrophies, brawlerStates, unlockedSkins, currentUser?.username, equippedGadgetBuffy, equippedStarBuffy, equippedHyperBuffy]);
 
   // --- FIREBASE CLOUD SAVE & AUTHENTICATION INTEGRATION ---
   const [fbUser, setFbUser] = useState<FirebaseUser | null>(null);
@@ -1578,7 +1710,9 @@ export default function App() {
             if (data.totalTrophies !== undefined) setTotalTrophies(data.totalTrophies);
             if (data.prestigeLevel !== undefined) setPrestigeLevel(data.prestigeLevel);
             if (data.unlockedBuffies) setUnlockedBuffies(data.unlockedBuffies);
-            if (data.equippedBuffy !== undefined) setEquippedBuffy(data.equippedBuffy);
+            if (data.equippedGadgetBuffy !== undefined) setEquippedGadgetBuffy(data.equippedGadgetBuffy);
+            if (data.equippedStarBuffy !== undefined) setEquippedStarBuffy(data.equippedStarBuffy);
+            if (data.equippedHyperBuffy !== undefined) setEquippedHyperBuffy(data.equippedHyperBuffy);
             if (data.brawlerStates) setBrawlerStates(data.brawlerStates);
             if (data.unlockedSkins) setUnlockedSkins(data.unlockedSkins);
           }
@@ -1604,7 +1738,9 @@ export default function App() {
           totalTrophies,
           prestigeLevel,
           unlockedBuffies,
-          equippedBuffy,
+          equippedGadgetBuffy,
+          equippedStarBuffy,
+          equippedHyperBuffy,
           brawlerStates,
           unlockedSkins,
           updatedAt: new Date().toISOString()
@@ -1617,7 +1753,7 @@ export default function App() {
     };
     const timer = setTimeout(saveToCloud, 1200);
     return () => clearTimeout(timer);
-  }, [coins, powerPoints, totalTrophies, prestigeLevel, unlockedBuffies, equippedBuffy, brawlerStates, unlockedSkins, fbUser]);
+  }, [coins, powerPoints, totalTrophies, prestigeLevel, unlockedBuffies, equippedGadgetBuffy, equippedStarBuffy, equippedHyperBuffy, brawlerStates, unlockedSkins, fbUser]);
 
   const handleGoogleSignIn = async () => {
     try {
@@ -2329,6 +2465,20 @@ export default function App() {
 
     const activeHyperchargeUnlocked = !!(bState.level >= 11 && bState.hyperchargeUnlocked);
 
+    const equippedBuffies: BuffyInfo[] = [];
+    if (equippedGadgetBuffy) {
+      const g = ALL_BUFFIES.find(b => b.id === equippedGadgetBuffy);
+      if (g) equippedBuffies.push(g);
+    }
+    if (equippedStarBuffy) {
+      const s = ALL_BUFFIES.find(b => b.id === equippedStarBuffy);
+      if (s) equippedBuffies.push(s);
+    }
+    if (equippedHyperBuffy) {
+      const h = ALL_BUFFIES.find(b => b.id === equippedHyperBuffy);
+      if (h) equippedBuffies.push(h);
+    }
+
     const engine = new GameEngine(
       canvas, 
       selectedBrawlerId, 
@@ -2346,11 +2496,9 @@ export default function App() {
       multiplayerRole,
       multiplayerOpponents,
       multiplayerSeed,
-      selectedGameMode
+      selectedGameMode,
+      equippedBuffies
     );
-    if (equippedBuffy && BUFFY_MAP[equippedBuffy] && (engine as any).world?.player) {
-      (engine as any).world.player.applyLoadout(BUFFY_MAP[equippedBuffy]);
-    }
     gameEngineRef.current = engine;
     engine.start();
 
@@ -2825,23 +2973,29 @@ export default function App() {
                 </button>
 
                 {/* Buffy Slot */}
-                <button
-                  onClick={openBuffyShop}
-                  className={`w-14 h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 border-2 ${
-                    totalTrophies > 1000 ? 'border-amber-500/60' : 'border-slate-700 opacity-80'
-                  } flex flex-col items-center justify-center relative shadow-lg group transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer`}
-                  title={totalTrophies > 1000 ? "Buffy Theme Companion" : "Locked! Requires > 1,000 Total Trophies"}
-                >
-                  <span className="text-xl">
-                    {totalTrophies <= 1000 ? '🔒' : (equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].icon : '✨')}
-                  </span>
-                  <span className="text-[8px] font-black uppercase text-amber-400 mt-0.5 tracking-tighter">
-                    {totalTrophies <= 1000 ? 'LOCKED' : (equippedBuffy && BUFFY_MAP[equippedBuffy] ? BUFFY_MAP[equippedBuffy].name.split(' ')[0] : 'BUFFY')}
-                  </span>
-                  <div className={`absolute -top-1.5 -right-1.5 ${totalTrophies > 1000 ? 'bg-amber-500 text-slate-950' : 'bg-rose-500 text-white'} text-[8px] font-black px-1 py-0.5 rounded-md scale-0 group-hover:scale-100 transition-transform`}>
-                    {totalTrophies > 1000 ? 'SHOP' : '🔒 >1K'}
-                  </div>
-                </button>
+                {(() => {
+                  const activeCount = [equippedGadgetBuffy, equippedStarBuffy, equippedHyperBuffy].filter(Boolean).length;
+                  const firstEquipped = ALL_BUFFIES.find(b => b.id === (equippedGadgetBuffy || equippedStarBuffy || equippedHyperBuffy));
+                  return (
+                    <button
+                      onClick={openBuffyShop}
+                      className={`w-14 h-14 rounded-2xl bg-slate-900 hover:bg-slate-800 border-2 ${
+                        totalTrophies > 1000 ? 'border-amber-500/60' : 'border-slate-700 opacity-80'
+                      } flex flex-col items-center justify-center relative shadow-lg group transition-all duration-300 hover:scale-105 active:scale-95 cursor-pointer`}
+                      title={totalTrophies > 1000 ? "Buffy Theme Companion" : "Locked! Requires > 1,000 Total Trophies"}
+                    >
+                      <span className="text-xl">
+                        {totalTrophies <= 1000 ? '🔒' : (firstEquipped ? firstEquipped.icon : '✨')}
+                      </span>
+                      <span className="text-[8px] font-black uppercase text-amber-400 mt-0.5 tracking-tighter">
+                        {totalTrophies <= 1000 ? 'LOCKED' : (activeCount > 0 ? `${activeCount}/3 LOADED` : 'BUFFIES')}
+                      </span>
+                      <div className={`absolute -top-1.5 -right-1.5 ${totalTrophies > 1000 ? 'bg-amber-500 text-slate-950' : 'bg-rose-500 text-white'} text-[8px] font-black px-1 py-0.5 rounded-md scale-0 group-hover:scale-100 transition-transform`}>
+                        {totalTrophies > 1000 ? 'SHOP' : '🔒 >1K'}
+                      </div>
+                    </button>
+                  );
+                })()}
               </div>
             </div>
           </div>
@@ -2862,9 +3016,9 @@ export default function App() {
                 {totalTrophies > 1000 ? (
                   <>
                     <Sparkles className="w-5 h-5 text-amber-300 animate-spin" /> BUFFIES ({unlockedBuffies.length}/{ALL_BUFFIES.length})
-                    {equippedBuffy && (
+                    {([equippedGadgetBuffy, equippedStarBuffy, equippedHyperBuffy].filter(Boolean).length > 0) && (
                       <span className="absolute -top-2 -right-2 bg-amber-500 text-slate-950 text-[9px] font-black px-2 py-0.5 rounded-full shadow border border-slate-900">
-                        EQUIPPED
+                        {[equippedGadgetBuffy, equippedStarBuffy, equippedHyperBuffy].filter(Boolean).length}/3 LOADED
                       </span>
                     )}
                   </>
@@ -4735,48 +4889,138 @@ export default function App() {
       {/* ========================================================= */}
       {showBuffyShop && (
         <div className="fixed inset-0 z-[100] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-950 border-2 border-amber-500/50 rounded-3xl max-w-4xl w-full max-h-[90vh] flex flex-col shadow-[0_0_50px_rgba(245,158,11,0.2)] overflow-hidden">
+          <div className="bg-gradient-to-b from-slate-900 via-indigo-950 to-slate-950 border-2 border-amber-500/50 rounded-3xl max-w-5xl w-full max-h-[92vh] flex flex-col shadow-[0_0_50px_rgba(245,158,11,0.25)] overflow-hidden">
             {/* Modal Header */}
-            <div className="p-6 border-b border-slate-800/80 flex items-center justify-between shrink-0 bg-slate-900/80">
+            <div className="p-5 border-b border-slate-800/80 flex items-center justify-between shrink-0 bg-slate-900/80">
               <div className="flex items-center gap-3">
-                <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 text-2xl shadow">
+                <div className="w-11 h-11 rounded-2xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400 text-2xl shadow">
                   ✨
                 </div>
                 <div>
-                  <h2 className="text-2xl font-black text-white tracking-wide uppercase flex items-center gap-2">
-                    BUFFY SHOP & THEME COMPANIONS
+                  <h2 className="text-xl font-black text-white tracking-wide uppercase flex items-center gap-2">
+                    BUFFY SHOP & 3-SLOT LOADOUT
                   </h2>
                   <p className="text-xs font-semibold text-amber-300/80">
-                    Pull theme Buffies to gain HP, Damage, Speed & Gadget boosts in combat!
+                    Equip 3 concurrent Buffies (Gadget, Star, Hyper) to unleash mechanical overrides!
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => { setShowBuffyShop(false); setPulledBuffy(null); }}
-                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-all"
+                className="p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white transition-all cursor-pointer"
               >
                 <X className="w-6 h-6" />
               </button>
             </div>
 
             {/* Modal Body */}
-            <div className="p-6 overflow-y-auto flex-1 space-y-6">
+            <div className="p-5 overflow-y-auto flex-1 space-y-6">
+              {/* 3 ACTIVE EQUIPPED BUFFIE SLOTS PANEL */}
+              <div className="bg-slate-950/80 border border-amber-500/30 rounded-2xl p-4">
+                <h3 className="text-xs font-black text-amber-400 uppercase tracking-wider mb-3 flex items-center gap-2">
+                  <span>🛡️</span> ACTIVE LOADOUT SLOTS (3 CONCURRENT SLOTS)
+                </h3>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  {/* Slot 1: Gadget Buffie */}
+                  {(() => {
+                    const equippedGadget = ALL_BUFFIES.find(b => b.id === equippedGadgetBuffy);
+                    return (
+                      <div className="bg-slate-900/90 border border-emerald-500/40 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xl">🟢</span>
+                          <div className="min-w-0">
+                            <span className="text-[9px] font-black uppercase text-emerald-400">GADGET BUFFIE SLOT</span>
+                            <h4 className="text-xs font-extrabold text-white truncate">{equippedGadget ? equippedGadget.name : 'Empty Slot'}</h4>
+                          </div>
+                        </div>
+                        {equippedGadget && (
+                          <button
+                            onClick={() => setEquippedGadgetBuffy('')}
+                            className="text-[10px] bg-rose-950 text-rose-300 border border-rose-800 px-2 py-1 rounded font-black hover:bg-rose-900 cursor-pointer"
+                          >
+                            UNEQUIP
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Slot 2: Star Buffie */}
+                  {(() => {
+                    const equippedStar = ALL_BUFFIES.find(b => b.id === equippedStarBuffy);
+                    return (
+                      <div className="bg-slate-900/90 border border-amber-500/40 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xl">⭐</span>
+                          <div className="min-w-0">
+                            <span className="text-[9px] font-black uppercase text-amber-400">STAR BUFFIE SLOT</span>
+                            <h4 className="text-xs font-extrabold text-white truncate">{equippedStar ? equippedStar.name : 'Empty Slot'}</h4>
+                          </div>
+                        </div>
+                        {equippedStar && (
+                          <button
+                            onClick={() => setEquippedStarBuffy('')}
+                            className="text-[10px] bg-rose-950 text-rose-300 border border-rose-800 px-2 py-1 rounded font-black hover:bg-rose-900 cursor-pointer"
+                          >
+                            UNEQUIP
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Slot 3: Hypercharge Buffie */}
+                  {(() => {
+                    const equippedHyper = ALL_BUFFIES.find(b => b.id === equippedHyperBuffy);
+                    return (
+                      <div className="bg-slate-900/90 border border-purple-500/40 rounded-xl p-3 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-xl">⚡</span>
+                          <div className="min-w-0">
+                            <span className="text-[9px] font-black uppercase text-purple-400">HYPER BUFFIE SLOT</span>
+                            <h4 className="text-xs font-extrabold text-white truncate">{equippedHyper ? equippedHyper.name : 'Empty Slot'}</h4>
+                          </div>
+                        </div>
+                        {equippedHyper && (
+                          <button
+                            onClick={() => setEquippedHyperBuffy('')}
+                            className="text-[10px] bg-rose-950 text-rose-300 border border-rose-800 px-2 py-1 rounded font-black hover:bg-rose-900 cursor-pointer"
+                          >
+                            UNEQUIP
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })()}
+                </div>
+              </div>
+
               {/* Currency & Gacha pull hero panel */}
-              <div className="bg-slate-900/90 border-2 border-amber-500/30 rounded-2xl p-6 flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl relative overflow-hidden">
+              <div className="bg-slate-900/90 border-2 border-amber-500/30 rounded-2xl p-5 flex flex-col md:flex-row items-center justify-between gap-5 shadow-xl relative overflow-hidden">
                 <div className="flex flex-col gap-2 max-w-md">
-                  <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20 self-start">
-                    GACHA THEME DRAW (2,000 COINS & 2,000 PP)
-                  </span>
-                  <h3 className="text-xl font-black text-white">Pull Random Buffy Companion</h3>
-                  <p className="text-xs text-slate-300 leading-relaxed">
-                    Unlocks a random Buffy companion from your selected theme! Unlocked Buffies grant balanced combat boosts to HP, Damage, Speed, and Gadget charges. Duplicate draws refund 1,000 Coins!
-                  </p>
-                  <div className="flex items-center gap-4 mt-1">
-                    <span className="text-xs font-black text-yellow-400 bg-yellow-500/10 px-3 py-1.5 rounded-xl border border-yellow-500/30">
-                      🪙 Coins: {coins} / 2,000
+                  <div className="flex items-center gap-2">
+                    <span className="text-[10px] font-black uppercase tracking-widest text-amber-400 bg-amber-500/10 px-3 py-1 rounded-full border border-amber-500/20 self-start">
+                      GACHA CLAW MACHINE (0% DUPLICATES)
                     </span>
-                    <span className="text-xs font-black text-purple-400 bg-purple-500/10 px-3 py-1.5 rounded-xl border border-purple-500/30">
-                      🟣 Power Points: {powerPoints} / 2,000
+                    {!hasFreeBuffyClaimed && (
+                      <span className="text-[10px] font-black uppercase tracking-widest text-emerald-300 bg-emerald-500/20 px-2.5 py-1 rounded-full border border-emerald-500/40 animate-pulse">
+                        🎁 1ST PULL FREE!
+                      </span>
+                    )}
+                  </div>
+                  <h3 className="text-lg font-black text-white">Pull Guaranteed New Buffie</h3>
+                  <p className="text-xs text-slate-300 leading-relaxed">
+                    0% Duplicate Protection ensures you always draw an unowned Buffie companion! Pulls grant HP, Damage, Speed & Gadget overrides.
+                  </p>
+                  <div className="flex items-center gap-3 mt-1">
+                    <span className="text-xs font-black text-yellow-400 bg-yellow-500/10 px-3 py-1 rounded-xl border border-yellow-500/30">
+                      🪙 Coins: {coins}
+                    </span>
+                    <span className="text-xs font-black text-purple-400 bg-purple-500/10 px-3 py-1 rounded-xl border border-purple-500/30">
+                      🟣 PP: {powerPoints}
+                    </span>
+                    <span className="text-xs font-black text-pink-400 bg-pink-500/10 px-3 py-1 rounded-xl border border-pink-500/30">
+                      💎 Bling: {bling}
                     </span>
                   </div>
                 </div>
@@ -4784,52 +5028,42 @@ export default function App() {
                 {/* Pull Button */}
                 <button
                   onClick={handlePullBuffy}
-                  disabled={coins < 2000 || powerPoints < 2000 || isPullingBuffy}
-                  className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-sm uppercase px-8 py-4 rounded-2xl shadow-xl border-b-4 border-amber-800 active:border-b-0 active:translate-y-[4px] transition-all flex flex-col items-center gap-1 shrink-0 cursor-pointer"
+                  disabled={isPullingBuffy || (!hasFreeBuffyClaimed ? false : (coins < 2000 || powerPoints < 2000))}
+                  className="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-xs uppercase px-7 py-3.5 rounded-2xl shadow-xl border-b-4 border-amber-800 active:border-b-0 active:translate-y-[4px] transition-all flex flex-col items-center gap-1 shrink-0 cursor-pointer"
                 >
-                  <div className="flex items-center gap-2 text-base">
-                    <Sparkles className={`w-5 h-5 ${isPullingBuffy ? 'animate-spin' : ''}`} />
-                    {isPullingBuffy ? 'PULLING BUFFY...' : 'PULL BUFFY (2K COINS + 2K PP)'}
+                  <div className="flex items-center gap-2 text-sm">
+                    <Sparkles className={`w-4 h-4 ${isPullingBuffy ? 'animate-spin' : ''}`} />
+                    {isPullingBuffy ? 'DRAWING BUFFIE...' : (!hasFreeBuffyClaimed ? '🎁 CLAIM FREE BUFFIE' : 'PULL BUFFIE (2K COINS + 2K PP)')}
                   </div>
-                  <span className="text-[10px] font-extrabold text-slate-900/80">3 BRAWLERS PER THEME</span>
+                  <span className="text-[9px] font-extrabold text-slate-900/80">0% DUPLICATES GUARANTEED</span>
                 </button>
               </div>
 
               {/* PULLED RESULT MODAL CARD */}
               {pulledBuffy && (
-                <div className="bg-gradient-to-b from-amber-950/80 to-purple-950/80 border-2 border-amber-400 rounded-3xl p-6 flex flex-col items-center text-center gap-4 animate-bounce shadow-[0_0_30px_rgba(245,158,11,0.3)]">
-                  <div className="w-20 h-20 rounded-2xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-4xl shadow-inner">
+                <div className="bg-gradient-to-b from-amber-950/80 to-purple-950/80 border-2 border-amber-400 rounded-3xl p-5 flex flex-col items-center text-center gap-3 animate-bounce shadow-[0_0_30px_rgba(245,158,11,0.3)]">
+                  <div className="w-16 h-16 rounded-2xl bg-amber-500/20 border-2 border-amber-400 flex items-center justify-center text-3xl shadow-inner">
                     {pulledBuffy.icon}
                   </div>
                   <div>
                     <span className="text-[10px] font-black uppercase tracking-widest text-amber-300 bg-amber-500/20 px-3 py-1 rounded-full">
-                      THEME: {pulledBuffy.themeName.toUpperCase()}
+                      THEME: {pulledBuffy.themeName.toUpperCase()} ({pulledBuffy.type.toUpperCase()} TYPE)
                     </span>
-                    <h3 className="text-2xl font-black text-white mt-2">{pulledBuffy.name}</h3>
-                    <p className="text-xs text-amber-200 mt-1">{pulledBuffy.description}</p>
-                    <p className="text-xs text-slate-300 font-bold mt-1">Featured Brawler: <span className="text-amber-400 capitalize">{pulledBuffy.brawlerId}</span></p>
-                  </div>
-                  <div className="flex items-center gap-3 bg-slate-950/60 p-3 rounded-2xl border border-amber-500/30 text-xs font-bold text-slate-200">
-                    <span>❤️ +{pulledBuffy.hpBonusPercent}% HP</span>
-                    <span>⚔️ +{pulledBuffy.damageBonusPercent}% DMG</span>
-                    <span>⚡ +{pulledBuffy.speedBonusPercent}% SPD</span>
-                    <span>🟢 +1 GADGET</span>
+                    <h3 className="text-xl font-black text-white mt-1.5">{pulledBuffy.name}</h3>
+                    <p className="text-xs text-amber-200 mt-0.5">{pulledBuffy.description}</p>
+                    <p className="text-xs text-slate-300 font-bold mt-0.5">Featured Brawler: <span className="text-amber-400 capitalize">{pulledBuffy.brawlerId}</span></p>
                   </div>
                   <button
-                    onClick={() => {
-                      setEquippedBuffy(pulledBuffy.id);
-                      setPulledBuffy(null);
-                      playAudio('power_up');
-                    }}
-                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase px-6 py-2.5 rounded-xl shadow border-b-2 border-amber-700 cursor-pointer"
+                    onClick={() => setPulledBuffy(null)}
+                    className="bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs uppercase px-6 py-2 rounded-xl shadow cursor-pointer"
                   >
-                    EQUIP THIS BUFFY
+                    AWESOME!
                   </button>
                 </div>
               )}
 
               {/* Theme tabs */}
-              <div className="flex items-center gap-2 overflow-x-auto pb-2">
+              <div className="flex items-center gap-2 overflow-x-auto pb-1">
                 <button
                   onClick={() => setSelectedThemeTab('all')}
                   className={`px-4 py-2 rounded-xl text-xs font-black uppercase transition-all shrink-0 cursor-pointer ${
@@ -4855,11 +5089,55 @@ export default function App() {
                 ))}
               </div>
 
+              {/* COSMETIC MASTERY (BLING BUFFIE) BANNER FOR SELECTED THEME */}
+              {selectedThemeTab !== 'all' && (() => {
+                const themeBuffies = ALL_BUFFIES.filter(b => b.themeId === selectedThemeTab);
+                const ownedInTheme = themeBuffies.filter(b => unlockedBuffies.includes(b.id)).length;
+                const isAllOwned = ownedInTheme === themeBuffies.length && themeBuffies.length > 0;
+                const isBlingUnlocked = unlockedBlingSkins.includes(selectedThemeTab);
+
+                if (isAllOwned) {
+                  return (
+                    <div className="bg-gradient-to-r from-amber-950/80 via-purple-950/80 to-slate-900 border-2 border-amber-400/80 rounded-2xl p-4 flex flex-col md:flex-row items-center justify-between gap-4 shadow-xl">
+                      <div className="flex items-center gap-3">
+                        <div className="w-12 h-12 rounded-2xl bg-amber-500/20 border border-amber-400 flex items-center justify-center text-3xl shrink-0">
+                          👑
+                        </div>
+                        <div>
+                          <h4 className="text-sm font-black text-amber-300 uppercase tracking-wide">
+                            COSMETIC MASTERY UNLOCKED ({selectedThemeTab.toUpperCase()} THEME)
+                          </h4>
+                          <p className="text-xs text-slate-300">
+                            You own all {themeBuffies.length} Buffies in this theme! Unlock the 4th tier Golden Bling Variant!
+                          </p>
+                        </div>
+                      </div>
+                      {isBlingUnlocked ? (
+                        <span className="text-xs font-black text-emerald-400 bg-emerald-500/20 border border-emerald-500/40 px-4 py-2 rounded-xl">
+                          ✨ GOLDEN BLING SKIN UNLOCKED
+                        </span>
+                      ) : (
+                        <button
+                          onClick={() => handleBuyBlingSkin(selectedThemeTab)}
+                          className="bg-gradient-to-r from-pink-500 to-purple-600 hover:from-pink-400 hover:to-purple-500 text-white font-black text-xs uppercase px-5 py-2.5 rounded-xl border-b-2 border-purple-800 transition-all cursor-pointer shrink-0"
+                        >
+                          BUY GOLDEN BLING SKIN (💎 10,000 BLING)
+                        </button>
+                      )}
+                    </div>
+                  );
+                }
+                return null;
+              })()}
+
               {/* Buffies Grid */}
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
                 {(selectedThemeTab === 'all' ? ALL_BUFFIES : ALL_BUFFIES.filter(b => b.themeId === selectedThemeTab)).map(buffy => {
                   const isUnlocked = unlockedBuffies.includes(buffy.id);
-                  const isEquipped = equippedBuffy === buffy.id;
+                  const isEquippedGadget = equippedGadgetBuffy === buffy.id;
+                  const isEquippedStar = equippedStarBuffy === buffy.id;
+                  const isEquippedHyper = equippedHyperBuffy === buffy.id;
+                  const isEquipped = isEquippedGadget || isEquippedStar || isEquippedHyper;
 
                   return (
                     <div
@@ -4869,7 +5147,7 @@ export default function App() {
                           ? 'bg-gradient-to-b from-amber-950/60 to-slate-900 border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.2)]'
                           : isUnlocked
                           ? 'bg-slate-900/80 border-indigo-500/40 hover:border-indigo-400'
-                          : 'bg-slate-950/40 border-slate-800 opacity-60'
+                          : 'bg-slate-950/40 border-slate-800 opacity-70'
                       }`}
                     >
                       <div className="flex items-start gap-3">
@@ -4879,7 +5157,7 @@ export default function App() {
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center justify-between">
                             <span className="text-[9px] font-black uppercase text-amber-400 tracking-wider">
-                              {buffy.themeName}
+                              {buffy.themeName} ({buffy.type.toUpperCase()})
                             </span>
                             {isEquipped && (
                               <span className="text-[8px] font-black uppercase bg-amber-500 text-slate-950 px-1.5 py-0.5 rounded">
@@ -4904,20 +5182,27 @@ export default function App() {
                       {isUnlocked ? (
                         <button
                           onClick={() => {
-                            setEquippedBuffy(isEquipped ? '' : buffy.id);
+                            if (buffy.type === 'gadget') setEquippedGadgetBuffy(isEquippedGadget ? '' : buffy.id);
+                            else if (buffy.type === 'star') setEquippedStarBuffy(isEquippedStar ? '' : buffy.id);
+                            else if (buffy.type === 'hyper') setEquippedHyperBuffy(isEquippedHyper ? '' : buffy.id);
                             playAudio('power_up');
                           }}
-                          className={`w-full font-black text-xs py-2 rounded-xl border-b-2 uppercase transition-all ${
+                          className={`w-full font-black text-xs py-2 rounded-xl border-b-2 uppercase transition-all cursor-pointer ${
                             isEquipped
                               ? 'bg-slate-800 text-amber-400 border-slate-950 hover:bg-slate-700'
                               : 'bg-amber-500 hover:bg-amber-400 text-slate-950 border-amber-700'
                           }`}
                         >
-                          {isEquipped ? 'UNEQUIP BUFFY' : 'EQUIP BUFFY'}
+                          {isEquipped ? 'UNEQUIP BUFFY' : `EQUIP TO ${buffy.type.toUpperCase()} SLOT`}
                         </button>
                       ) : (
-                        <div className="w-full text-center py-2 bg-slate-800/50 rounded-xl text-[10px] font-extrabold text-slate-500 uppercase border border-slate-800">
-                          🔒 LOCKED (PULL IN SHOP TO UNLOCK)
+                        <div className="flex flex-col gap-1.5">
+                          <button
+                            onClick={() => handleDirectBuyBuffy(buffy, 'coins')}
+                            className="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-black text-[10px] py-1.5 rounded-xl border-b-2 border-emerald-800 uppercase transition-all cursor-pointer flex items-center justify-center gap-1"
+                          >
+                            <span>🪙 DIRECT BUY (3,000 COINS)</span>
+                          </button>
                         </div>
                       )}
                     </div>
@@ -5032,6 +5317,7 @@ class GameEngine {
   private selectedStarPower: string;
   private selectedGears: string[];
   private hyperchargeUnlocked: boolean;
+  private equippedBuffies: BuffyInfo[];
 
   // Multiplayer Engine Hooks
   private socket: WebSocket | null;
@@ -5060,7 +5346,8 @@ class GameEngine {
     myRole: string | null = null,
     opponentsInfo: any[] = [],
     seed: number | null = null,
-    gameMode: 'showdown' | 'tdm' = 'showdown'
+    gameMode: 'showdown' | 'tdm' = 'showdown',
+    equippedBuffies: BuffyInfo[] = []
   ) {
     this.canvas = canvas;
     const context = canvas.getContext('2d');
@@ -5077,6 +5364,7 @@ class GameEngine {
     this.selectedStarPower = selectedStarPower;
     this.selectedGears = selectedGears;
     this.hyperchargeUnlocked = hyperchargeUnlocked;
+    this.equippedBuffies = equippedBuffies;
 
     this.socket = socket;
     this.roomId = roomId;
@@ -6049,8 +6337,8 @@ class GameEngine {
     this.world.player.hp = this.world.player.maxHp;
     this.world.player.damage = Math.floor(pTemplate.damage * multiplier * 0.45);
     
-    // Apply loadout features (Speed, Shield, etc.)
-    this.world.player.applyLoadout();
+    // Apply loadout features (Speed, Shield, Buffies, etc.)
+    this.world.player.applyLoadout(this.equippedBuffies);
 
     // Clear and spawn all human opponents
     this.opponentsMap.clear();
